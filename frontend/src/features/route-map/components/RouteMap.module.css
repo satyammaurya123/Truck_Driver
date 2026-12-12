@@ -1,0 +1,12 @@
+/* PLACEHOLDER STYLE: the owner designs the final UI. */
+
+.root {
+  position: relative;
+  height: 100%;
+}
+
+/* MapLibre fills this element, so it needs a real size. */
+.canvas {
+  position: absolute;
+  inset: 0;
+}

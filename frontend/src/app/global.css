@@ -1,0 +1,21 @@
+/*
+ * PLACEHOLDER STYLES: the owner designs the final UI.
+ * Keep only what the layout needs to work. No colors, fonts or decoration here.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  font-family: system-ui, sans-serif;
+}

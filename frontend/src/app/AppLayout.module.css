@@ -1,0 +1,23 @@
+/* PLACEHOLDER STYLE: the owner designs the final UI. */
+
+.page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.header {
+  padding: 0.5rem 1rem;
+  border-bottom: 1px solid;
+}
+
+.title {
+  margin: 0;
+  font-size: 1.25rem;
+}
+
+/* min-height: 0 lets the map shrink to the space left in the column. */
+.main {
+  flex: 1;
+  min-height: 0;
+}
