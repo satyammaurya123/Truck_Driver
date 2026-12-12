@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "title": "310 S Federal St, Chicago, IL 60604-3603, United States",
+      "id": "here:af:streetsection:NnDrJVPO8PpXkEHd41CVLC:EAIaAzMxMA",
+      "resultType": "houseNumber",
+      "houseNumberType": "interpolated",
+      "address": {
+        "label": "310 S Federal St, Chicago, IL 60604-3603, United States",
+        "countryCode": "USA",
+        "countryName": "United States",
+        "stateCode": "IL",
+        "state": "Illinois",
+        "county": "Cook",
+        "city": "Chicago",
+        "district": "South Loop",
+        "street": "S Federal St",
+        "postalCode": "60604-3603",
+        "houseNumber": "310"
+      },
+      "position": {
+        "lat": 41.87804,
+        "lng": -87.62995
+      },
+      "access": [
+        {
+          "lat": 41.87804,
+          "lng": -87.62977
+        }
+      ],
+      "distance": 7,
+      "mapView": {
+        "west": -87.62977,
+        "south": 41.8769,
+        "east": -87.62973,
+        "north": 41.87818
+      },
+      "timeZone": {
+        "name": "America/Chicago",
+        "utcOffset": "-06:00"
+      }
+    }
+  ]
+}

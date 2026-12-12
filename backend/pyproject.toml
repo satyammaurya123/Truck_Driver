@@ -1,0 +1,38 @@
+# Tool configuration only. Dependencies live in requirements/.
+
+[tool.ruff]
+target-version = "py314"
+line-length = 100
+extend-exclude = ["**/migrations/*"]
+
+[tool.ruff.lint]
+select = [
+    "E",   # pycodestyle errors
+    "W",   # pycodestyle warnings
+    "F",   # pyflakes
+    "I",   # import sorting
+    "B",   # bugbear
+    "UP",  # pyupgrade
+    "N",   # naming
+    "SIM", # simplify
+    "RUF", # ruff-specific
+    "DJ",  # django
+]
+
+[tool.mypy]
+python_version = "3.14"
+strict = true
+# services/ is added when it exists.
+files = ["apps/trips/domain", "apps/trips/providers", "core"]
+
+[[tool.mypy.overrides]]
+# HERE's decoder and Django ship without type hints; django-stubs is not worth
+# the setup for the few Django imports in checked code.
+module = ["flexpolyline", "django.*"]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "config.settings.dev"
+testpaths = ["apps", "core"]
+python_files = ["test_*.py"]
+addopts = "-ra"
