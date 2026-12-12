@@ -22,13 +22,12 @@ select = [
 [tool.mypy]
 python_version = "3.14"
 strict = true
-# services/ is added when it exists.
-files = ["apps/trips/domain", "apps/trips/providers", "core"]
+files = ["apps/trips/domain", "apps/trips/providers", "apps/trips/services", "core"]
 
 [[tool.mypy.overrides]]
-# HERE's decoder and Django ship without type hints; django-stubs is not worth
+# HERE's decoder, Django and DRF ship without type hints; their stub packages are not worth
 # the setup for the few Django imports in checked code.
-module = ["flexpolyline", "django.*"]
+module = ["flexpolyline", "django.*", "rest_framework.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

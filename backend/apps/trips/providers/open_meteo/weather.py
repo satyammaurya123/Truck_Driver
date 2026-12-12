@@ -11,13 +11,8 @@ from datetime import UTC, datetime
 from itertools import pairwise
 from typing import Any
 
-from apps.trips.domain.entities import (
-    ONE_HOUR,
-    GeoPoint,
-    HourlyWeather,
-    PointForecast,
-    WeatherReading,
-)
+from apps.trips.domain.entities import GeoPoint, HourlyWeather, PointForecast, WeatherReading
+from apps.trips.domain.hours import hour_at_or_after, nearest_hour
 from apps.trips.providers.interfaces import ForecastRequest, WeatherProvider
 from core.errors import ProviderBadResponseError
 from core.http_client import HttpClient
@@ -74,10 +69,11 @@ class OpenMeteoWeatherProvider(WeatherProvider):
             ("precipitation_unit", "inch"),
             ("timeformat", "unixtime"),
             ("timezone", "GMT"),  # start_hour and end_hour are read in this zone
-            # Both ends are included. Each reading covers the hour before it, so the
-            # first reading needed is the one at or after the start.
-            ("start_hour", _covering_hour(request.start_utc).strftime(HOUR_FORMAT)),
-            ("end_hour", _covering_hour(request.end_utc).strftime(HOUR_FORMAT)),
+            # Both ends are included. The earliest hour needed is the wind's: the one
+            # nearest the start. The latest is the one that covers the end, for gusts,
+            # rain and snow. See PointForecast.reading_at.
+            ("start_hour", nearest_hour(request.start_utc).strftime(HOUR_FORMAT)),
+            ("end_hour", hour_at_or_after(request.end_utc).strftime(HOUR_FORMAT)),
         ]
         payload = self._http.get_json(FORECAST_URL, params, provider=PROVIDER_NAME)
         try:
@@ -95,13 +91,6 @@ class OpenMeteoWeatherProvider(WeatherProvider):
 
 def _format_coordinate(degrees: float) -> str:
     return f"{degrees:.{COORDINATE_DECIMALS}f}"
-
-
-def _covering_hour(moment: datetime) -> datetime:
-    """The UTC hour mark at or after a moment: 13:00 for 12:20, and 13:00 for 13:00."""
-    moment_utc = moment.astimezone(UTC)
-    hour_mark = moment_utc.replace(minute=0, second=0, microsecond=0)
-    return hour_mark if hour_mark == moment_utc else hour_mark + ONE_HOUR
 
 
 def _parse_forecast(point: GeoPoint, item: dict[str, Any], index: int) -> PointForecast:

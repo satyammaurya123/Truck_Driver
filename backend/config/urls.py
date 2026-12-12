@@ -1,5 +1,7 @@
-"""Root URL configuration. API routes are added from Phase 2."""
+"""Root URL configuration. Every endpoint lives under /api/."""
 
-from django.urls import URLPattern, URLResolver
+from django.urls import URLPattern, URLResolver, include, path
 
-urlpatterns: list[URLPattern | URLResolver] = []
+urlpatterns: list[URLPattern | URLResolver] = [
+    path("api/", include("apps.trips.api.urls")),
+]
