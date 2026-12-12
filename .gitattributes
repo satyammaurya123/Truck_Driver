@@ -1,0 +1,5 @@
+# Store text with LF endings so Windows edits do not fail lint on Linux CI.
+* text=auto eol=lf
+*.pdf binary
+*.png binary
+*.jpg binary
