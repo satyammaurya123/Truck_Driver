@@ -20,13 +20,16 @@ def env_list(name: str, default: str = "") -> list[str]:
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
+    "corsheaders",
     "rest_framework",
     "apps.accounts",
     "apps.trips",
 ]
 
-# API-only service with token auth: no sessions, CSRF, templates or admin.
+# API-only service: no sessions, CSRF, templates or admin.
 MIDDLEWARE = [
+    # First, so it also adds CORS headers to responses that later middleware returns early.
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
 ]
@@ -65,6 +68,15 @@ REST_FRAMEWORK = {
     # Times leave in UTC, to the second: 2026-12-13T12:00:00Z.
     "DATETIME_FORMAT": "%Y-%m-%dT%H:%M:%SZ",
 }
+
+# CORS: the browser lets the front end (another origin) read API responses only when
+# the API names that origin. dev.py and prod.py set CORS_ALLOWED_ORIGINS.
+# Only /api/ answers cross-origin requests. No cookies are sent, so credentials stay off.
+CORS_URLS_REGEX = r"^/api/.*$"
+# Only what the API uses. The library's defaults also allow PUT, PATCH, DELETE and
+# authorization headers, which no endpoint takes.
+CORS_ALLOW_METHODS = ("GET", "POST", "OPTIONS")
+CORS_ALLOW_HEADERS = ("accept", "content-type")
 
 # HERE routing and geocoding. Never sent to the front end.
 HERE_API_KEY = os.environ.get("HERE_API_KEY", "")

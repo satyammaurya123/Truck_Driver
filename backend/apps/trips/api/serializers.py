@@ -168,3 +168,5 @@ class PlaceSerializer(serializers.Serializer):
     label = serializers.CharField()
     lat = serializers.FloatField(source="point.lat")
     lng = serializers.FloatField(source="point.lng")
+    # The form fills in a departure time in the origin's zone, not the browser's.
+    time_zone = serializers.CharField(allow_null=True)

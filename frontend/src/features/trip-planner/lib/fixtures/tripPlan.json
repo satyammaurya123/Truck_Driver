@@ -1,0 +1,97 @@
+{
+  "time_zone": "America/Chicago",
+  "departure_utc": "2026-12-13T12:00:00Z",
+  "routes": [
+    {
+      "id": "route-a",
+      "label": "Route A",
+      "distance_miles": 52.9,
+      "duration_seconds": 3600,
+      "departure_utc": "2026-12-13T12:00:00Z",
+      "arrival_utc": "2026-12-13T13:00:00Z",
+      "miles_by_level": {
+        "low": 52.9,
+        "moderate": 0.0,
+        "high": 0.0,
+        "severe": 0.0,
+        "no_travel": 0.0,
+        "unknown": 0.0
+      },
+      "average_risk": 1.0,
+      "has_no_travel": false,
+      "warnings": [],
+      "geometry": [
+        [-100.0, 40.0],
+        [-99.0, 40.0]
+      ],
+      "checkpoints": [
+        {
+          "mile": 0.0,
+          "lat": 40.0,
+          "lng": -100.0,
+          "eta_utc": "2026-12-13T12:00:00Z",
+          "risk_level": "low",
+          "deciding_factor": "wind",
+          "missing_factors": [],
+          "weather": {
+            "wind_mph": 5.0,
+            "wind_gust_mph": 10.0,
+            "rain_in_per_hr": 0.0,
+            "snow_in_per_hr": 0.0
+          }
+        },
+        {
+          "mile": 25.0,
+          "lat": 40.0,
+          "lng": -99.52767,
+          "eta_utc": "2026-12-13T12:28:20Z",
+          "risk_level": "low",
+          "deciding_factor": "wind",
+          "missing_factors": [],
+          "weather": {
+            "wind_mph": 5.0,
+            "wind_gust_mph": 10.0,
+            "rain_in_per_hr": 0.0,
+            "snow_in_per_hr": 0.0
+          }
+        },
+        {
+          "mile": 50.0,
+          "lat": 40.0,
+          "lng": -99.05534,
+          "eta_utc": "2026-12-13T12:56:40Z",
+          "risk_level": "low",
+          "deciding_factor": "wind",
+          "missing_factors": [],
+          "weather": {
+            "wind_mph": 5.0,
+            "wind_gust_mph": 10.0,
+            "rain_in_per_hr": 0.0,
+            "snow_in_per_hr": 0.0
+          }
+        },
+        {
+          "mile": 52.9,
+          "lat": 40.0,
+          "lng": -99.0,
+          "eta_utc": "2026-12-13T13:00:00Z",
+          "risk_level": "low",
+          "deciding_factor": "wind",
+          "missing_factors": [],
+          "weather": {
+            "wind_mph": 5.0,
+            "wind_gust_mph": 10.0,
+            "rain_in_per_hr": 0.0,
+            "snow_in_per_hr": 0.0
+          }
+        }
+      ]
+    }
+  ],
+  "recommended_route_id": "route-a",
+  "recommendation_reason": "Route A is the only route found.",
+  "ranked_route_ids": ["route-a"],
+  "notes": [
+    "Only 1 route was found. Detours to either side were more than 30% slower, followed the same roads, or could not be planned."
+  ]
+}

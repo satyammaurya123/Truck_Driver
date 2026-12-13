@@ -1,0 +1,91 @@
+/* PLACEHOLDER STYLE: the owner designs the final UI. Layout only. */
+
+.summaries {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.heading,
+.reason,
+.cardHeading,
+.standing {
+  margin: 0;
+}
+
+.notes,
+.warnings {
+  margin: 0;
+  padding-left: 1.25rem;
+}
+
+.cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.card,
+.selectedCard {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid;
+}
+
+/* The selected route must be visible without color. */
+.selectedCard {
+  outline: 2px solid;
+  outline-offset: -3px;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.25rem 1rem;
+  margin: 0;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.riskMiles {
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.riskMiles caption {
+  text-align: left;
+}
+
+.riskMiles th,
+.riskMiles td {
+  padding: 0 1rem 0 0;
+}
+
+/* The checkpoint table is wider than the side panel, so it scrolls on its own. */
+.tableScroll {
+  overflow-x: auto;
+}
+
+.tableScroll table {
+  border-collapse: collapse;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tableScroll th,
+.tableScroll td {
+  padding: 0.125rem 0.75rem 0.125rem 0;
+}

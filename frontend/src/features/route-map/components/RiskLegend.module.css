@@ -1,0 +1,38 @@
+/* PLACEHOLDER STYLE: the owner designs the final UI. Layout only. */
+
+/*
+ * Over the map, in the corner MapLibre leaves free. Canvas and CanvasText are the
+ * browser's own page colors, not a design choice: without a background the text
+ * would sit on top of the map and could not be read.
+ */
+.legend {
+  position: absolute;
+  left: 0.5rem;
+  bottom: 0.5rem;
+  padding: 0.5rem;
+  background: Canvas;
+  color: CanvasText;
+}
+
+.title {
+  margin: 0 0 0.25rem;
+}
+
+.items {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The color comes from palette.ts, set on the element. */
+.swatch {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+}

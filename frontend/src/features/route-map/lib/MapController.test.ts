@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { twoRoutePlan } from './fixtures/testPlan';
 import { MapController } from './MapController';
 
 // A stand-in for MapLibre's Map: it records its options and lets a test fire events.
@@ -49,11 +50,49 @@ const { FakeMap } = vi.hoisted(() => {
   return { FakeMap };
 });
 
+// A stand-in for the plan layer, which has its own tests: it records what it was asked.
+const { FakePlanLayer } = vi.hoisted(() => {
+  class FakePlanLayer {
+    static created: FakePlanLayer[] = [];
+    readonly onRouteClick: (routeId: string) => void;
+    plans: unknown[] = [];
+    selections: (string | null)[] = [];
+    destroyed = false;
+
+    constructor(_map: unknown, onRouteClick: (routeId: string) => void) {
+      this.onRouteClick = onRouteClick;
+      FakePlanLayer.created.push(this);
+    }
+
+    setPlan(plan: unknown): void {
+      this.plans.push(plan);
+    }
+
+    select(routeId: string | null): void {
+      this.selections.push(routeId);
+    }
+
+    destroy(): void {
+      this.destroyed = true;
+    }
+  }
+  return { FakePlanLayer };
+});
+
 vi.mock('maplibre-gl', () => ({ Map: FakeMap }));
+vi.mock('./RoutePlanLayer', () => ({ RoutePlanLayer: FakePlanLayer }));
 
 const OPTIONS = { style: 'https://tiles.example.test/style.json' };
 // The fake map never touches the DOM, so any object can stand in for the container.
 const CONTAINER = {} as HTMLElement;
+
+function latestPlanLayer(): InstanceType<typeof FakePlanLayer> {
+  const layer = FakePlanLayer.created.at(-1);
+  if (layer === undefined) {
+    throw new Error('No plan layer was created.');
+  }
+  return layer;
+}
 
 function latestMap(): InstanceType<typeof FakeMap> {
   const map = FakeMap.created.at(-1);
@@ -66,6 +105,7 @@ function latestMap(): InstanceType<typeof FakeMap> {
 describe('MapController', () => {
   beforeEach(() => {
     FakeMap.created = [];
+    FakePlanLayer.created = [];
     FakeMap.failToCreate = false;
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
   });
@@ -156,5 +196,70 @@ describe('MapController', () => {
     expect(firstMap.removed).toBe(true);
     expect(FakeMap.created).toHaveLength(2);
     expect(controller.getStatus()).toBe('loading');
+  });
+});
+
+describe('MapController with a plan', () => {
+  beforeEach(() => {
+    FakeMap.created = [];
+    FakePlanLayer.created = [];
+  });
+
+  it('draws a plan that arrived before the map loaded, once it loads', () => {
+    const controller = new MapController(OPTIONS);
+    controller.mount(CONTAINER);
+    const plan = twoRoutePlan();
+
+    controller.showPlan(plan);
+    controller.selectRoute('route-a');
+    expect(FakePlanLayer.created).toEqual([]);
+    latestMap().fire('load');
+
+    expect(latestPlanLayer().plans).toEqual([plan]);
+    expect(latestPlanLayer().selections).toEqual(['route-a']);
+  });
+
+  it('passes later plans and selections straight to the plan layer', () => {
+    const controller = new MapController(OPTIONS);
+    controller.mount(CONTAINER);
+    latestMap().fire('load');
+    const plan = twoRoutePlan();
+
+    controller.showPlan(plan);
+    controller.selectRoute('route-b');
+
+    expect(latestPlanLayer().plans).toEqual([null, plan]);
+    expect(latestPlanLayer().selections).toEqual([null, 'route-b']);
+  });
+
+  it('tells subscribers which route was clicked, until they unsubscribe', () => {
+    const controller = new MapController(OPTIONS);
+    controller.mount(CONTAINER);
+    latestMap().fire('load');
+    const listener = vi.fn();
+    const unsubscribe = controller.onRouteSelect(listener);
+
+    latestPlanLayer().onRouteClick('route-b');
+    unsubscribe();
+    latestPlanLayer().onRouteClick('route-a');
+
+    expect(listener.mock.calls).toEqual([['route-b']]);
+  });
+
+  it('draws the plan again on a new map, as after a Strict Mode remount', () => {
+    const controller = new MapController(OPTIONS);
+    controller.mount(CONTAINER);
+    latestMap().fire('load');
+    const plan = twoRoutePlan();
+    controller.showPlan(plan);
+    const firstLayer = latestPlanLayer();
+
+    controller.destroy();
+    controller.mount(CONTAINER);
+    latestMap().fire('load');
+
+    expect(firstLayer.destroyed).toBe(true);
+    expect(latestPlanLayer()).not.toBe(firstLayer);
+    expect(latestPlanLayer().plans).toEqual([plan]);
   });
 });

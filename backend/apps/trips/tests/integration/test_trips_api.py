@@ -184,9 +184,27 @@ def test_geocode_returns_places(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert response.status_code == 200
     assert response.json() == {
-        "places": [{"label": "Denver, CO, United States", "lat": 39.7392, "lng": -104.9903}]
+        "places": [
+            {
+                "label": "Denver, CO, United States",
+                "lat": 39.7392,
+                "lng": -104.9903,
+                "time_zone": "America/Denver",
+            }
+        ]
     }
     assert geocoding.queries == [("Denv", 5)]
+
+
+def test_geocode_sends_null_when_the_time_zone_is_unknown(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    somewhere = Place("Somewhere, US", GeoPoint(40.0, -100.0), None)
+    monkeypatch.setattr(views, "build_geocoder", lambda: FakeGeocoding(places=[somewhere]))
+
+    response = APIClient().get(GEOCODE_URL, {"q": "Some"})
+
+    assert response.json()["places"][0]["time_zone"] is None
 
 
 @pytest.mark.parametrize("params", [{}, {"q": "D"}, {"q": "   "}])
