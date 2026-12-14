@@ -9,8 +9,9 @@ venv/
 .coverage
 htmlcov/
 
-# Local databases
+# Local databases and caches (the weather forecast cache lives in backend/.cache)
 *.sqlite3
+.cache/
 
 # Secrets: only .env.example is committed
 .env

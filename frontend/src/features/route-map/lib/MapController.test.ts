@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { twoRoutePlan } from './fixtures/testPlan';
+import { twoCellHeatmap, twoRoutePlan } from './fixtures/testPlan';
 import { MapController } from './MapController';
 
 // A stand-in for MapLibre's Map: it records its options and lets a test fire events.
@@ -79,8 +79,43 @@ const { FakePlanLayer } = vi.hoisted(() => {
   return { FakePlanLayer };
 });
 
+// A stand-in for the heatmap layer, which has its own tests: it records what it was asked.
+const { FakeHeatmapLayer } = vi.hoisted(() => {
+  class FakeHeatmapLayer {
+    static created: FakeHeatmapLayer[] = [];
+    /** The heatmap goes beneath the plan's layers, so the plan layer must exist first. */
+    readonly planLayersBefore = FakePlanLayer.created.length;
+    heatmaps: unknown[] = [];
+    hours: number[] = [];
+    visibility: boolean[] = [];
+    destroyed = false;
+
+    constructor() {
+      FakeHeatmapLayer.created.push(this);
+    }
+
+    setHeatmap(heatmap: unknown): void {
+      this.heatmaps.push(heatmap);
+    }
+
+    setHour(hour: number): void {
+      this.hours.push(hour);
+    }
+
+    setVisible(visible: boolean): void {
+      this.visibility.push(visible);
+    }
+
+    destroy(): void {
+      this.destroyed = true;
+    }
+  }
+  return { FakeHeatmapLayer };
+});
+
 vi.mock('maplibre-gl', () => ({ Map: FakeMap }));
 vi.mock('./RoutePlanLayer', () => ({ RoutePlanLayer: FakePlanLayer }));
+vi.mock('./HeatmapLayer', () => ({ HeatmapLayer: FakeHeatmapLayer }));
 
 const OPTIONS = { style: 'https://tiles.example.test/style.json' };
 // The fake map never touches the DOM, so any object can stand in for the container.
@@ -90,6 +125,14 @@ function latestPlanLayer(): InstanceType<typeof FakePlanLayer> {
   const layer = FakePlanLayer.created.at(-1);
   if (layer === undefined) {
     throw new Error('No plan layer was created.');
+  }
+  return layer;
+}
+
+function latestHeatmapLayer(): InstanceType<typeof FakeHeatmapLayer> {
+  const layer = FakeHeatmapLayer.created.at(-1);
+  if (layer === undefined) {
+    throw new Error('No heatmap layer was created.');
   }
   return layer;
 }
@@ -261,5 +304,81 @@ describe('MapController with a plan', () => {
     expect(firstLayer.destroyed).toBe(true);
     expect(latestPlanLayer()).not.toBe(firstLayer);
     expect(latestPlanLayer().plans).toEqual([plan]);
+  });
+});
+
+describe('MapController with a heatmap', () => {
+  beforeEach(() => {
+    FakeMap.created = [];
+    FakePlanLayer.created = [];
+    FakeHeatmapLayer.created = [];
+  });
+
+  it('makes the heatmap layer after the plan layer, which it sits beneath', () => {
+    new MapController(OPTIONS).mount(CONTAINER);
+
+    latestMap().fire('load');
+
+    expect(latestHeatmapLayer().planLayersBefore).toBe(1);
+  });
+
+  it('draws the heatmap, hour and visibility given before the map loaded, once it loads', () => {
+    const controller = new MapController(OPTIONS);
+    controller.mount(CONTAINER);
+    const heatmap = twoCellHeatmap();
+
+    controller.showHeatmap(heatmap);
+    controller.setHeatmapHour(12);
+    controller.setHeatmapVisible(false);
+    expect(FakeHeatmapLayer.created).toEqual([]);
+    latestMap().fire('load');
+
+    expect(latestHeatmapLayer().heatmaps).toEqual([heatmap]);
+    expect(latestHeatmapLayer().hours).toEqual([12]);
+    expect(latestHeatmapLayer().visibility).toEqual([false]);
+  });
+
+  it('starts at hour 0 and shown, with no heatmap', () => {
+    new MapController(OPTIONS).mount(CONTAINER);
+
+    latestMap().fire('load');
+
+    expect(latestHeatmapLayer().heatmaps).toEqual([null]);
+    expect(latestHeatmapLayer().hours).toEqual([0]);
+    expect(latestHeatmapLayer().visibility).toEqual([true]);
+  });
+
+  it('passes later heatmaps, hours and visibility straight to the heatmap layer', () => {
+    const controller = new MapController(OPTIONS);
+    controller.mount(CONTAINER);
+    latestMap().fire('load');
+    const heatmap = twoCellHeatmap();
+
+    controller.showHeatmap(heatmap);
+    controller.setHeatmapHour(30);
+    controller.setHeatmapVisible(false);
+
+    expect(latestHeatmapLayer().heatmaps).toEqual([null, heatmap]);
+    expect(latestHeatmapLayer().hours).toEqual([0, 30]);
+    expect(latestHeatmapLayer().visibility).toEqual([true, false]);
+  });
+
+  it('draws the heatmap again at its hour on a new map, as after a Strict Mode remount', () => {
+    const controller = new MapController(OPTIONS);
+    controller.mount(CONTAINER);
+    latestMap().fire('load');
+    const heatmap = twoCellHeatmap();
+    controller.showHeatmap(heatmap);
+    controller.setHeatmapHour(7);
+    const firstLayer = latestHeatmapLayer();
+
+    controller.destroy();
+    controller.mount(CONTAINER);
+    latestMap().fire('load');
+
+    expect(firstLayer.destroyed).toBe(true);
+    expect(latestHeatmapLayer()).not.toBe(firstLayer);
+    expect(latestHeatmapLayer().heatmaps).toEqual([heatmap]);
+    expect(latestHeatmapLayer().hours).toEqual([7]);
   });
 });

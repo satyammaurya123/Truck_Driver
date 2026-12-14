@@ -8,9 +8,10 @@ import pytest
 from rest_framework.test import APIClient
 
 from apps.trips.api import views
+from apps.trips.domain.corridor import MAX_HEATMAP_CELLS
 from apps.trips.domain.entities import GeoPoint, Place
 from apps.trips.services.route_options import RouteOptionsFinder
-from apps.trips.services.trip_planner import TripPlanner
+from apps.trips.services.trip_planner import TOO_LONG_FOR_HEATMAP, TripPlanner
 from apps.trips.tests.builders import route_through
 from apps.trips.tests.fakes import FakeGeocoding, FakeRouting, FakeWeather
 from core.errors import ProviderUnavailableError
@@ -29,13 +30,16 @@ VALID_BODY: dict[str, Any] = {
 }
 
 
-def fake_planner(routing: FakeRouting | None = None) -> TripPlanner:
+def fake_planner(
+    routing: FakeRouting | None = None, max_heatmap_cells: int = MAX_HEATMAP_CELLS
+) -> TripPlanner:
     return TripPlanner(
         geocoding=FakeGeocoding(),
         weather=FakeWeather(),
         route_finder=RouteOptionsFinder(routing or FakeRouting([ROUTE])),
         empty_truck_weight_lb=35_000,
         clock=lambda: datetime(2026, 12, 12, 12, tzinfo=UTC),
+        max_heatmap_cells=max_heatmap_cells,
     )
 
 
@@ -89,6 +93,34 @@ def test_plan_returns_routes_checkpoints_and_a_recommendation() -> None:
         },
     }
     assert route["checkpoints"][-1]["mile"] == route["distance_miles"]
+
+
+@pytest.mark.usefixtures("use_planner")
+def test_plan_has_a_compact_heatmap() -> None:
+    heatmap = post_plan(VALID_BODY).json()["heatmap"]
+
+    assert heatmap["start_utc"] == "2026-12-13T12:00:00Z"  # hour 0 is the departure
+    assert heatmap["hour_count"] == 49
+    assert heatmap["cell_size_deg"] == 0.25
+    assert heatmap["levels"] == ["low", "moderate", "high", "severe", "no_travel", "unknown"]
+    assert heatmap["cells"]
+    for cell in heatmap["cells"]:
+        assert set(cell) == {"lat", "lng", "hours"}
+        assert isinstance(cell["lat"], float) and isinstance(cell["lng"], float)
+        assert cell["hours"] == [0] * 49  # calm weather: index 0, "low"
+
+
+def test_heatmap_is_null_with_a_note_when_the_trip_is_too_long(
+    use_planner: Callable[[TripPlanner], None],
+) -> None:
+    # Along 40.5 degrees north, so even 1.0-degree cells have one center on the route.
+    route = route_through([GeoPoint(40.5, -100.0), GeoPoint(40.5, -99.0)], [3600])
+    use_planner(fake_planner(FakeRouting([route]), max_heatmap_cells=0))
+
+    body = post_plan(VALID_BODY).json()
+
+    assert body["heatmap"] is None
+    assert TOO_LONG_FOR_HEATMAP in body["notes"]
 
 
 @pytest.mark.usefixtures("use_planner")

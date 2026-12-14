@@ -50,6 +50,22 @@ DATABASES = {
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
+CACHES = {
+    # Django requires a default cache. Nothing uses it; this is Django's own default.
+    "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
+    # Weather forecasts, kept 1 hour to stay inside Open-Meteo's free call limits (the
+    # owner's decision, 13 Dec 2026; see apps/trips/providers/cached_weather.py). Files,
+    # so every server process shares them and no database table is needed.
+    "weather": {
+        "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
+        "LOCATION": str(BASE_DIR / ".cache" / "weather"),
+        # Django lists the whole folder before each write, so a small folder keeps
+        # writes fast: 425 writes took 0.65 s into an empty folder and 2.7 s at 2,000
+        # files (Windows). At the limit Django deletes a random third of the entries.
+        "OPTIONS": {"MAX_ENTRIES": 2_000},
+    },
+}
+
 LANGUAGE_CODE = "en-us"
 # The back end stores and computes every time in UTC.
 TIME_ZONE = "UTC"

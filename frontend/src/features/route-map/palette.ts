@@ -21,3 +21,10 @@ export const SELECTED_ROUTE_COLOR = '#1f5fbf';
 
 /** A ring around each dot, so a dot stays visible on any part of the base map. */
 export const DOT_OUTLINE_COLOR = '#ffffff';
+
+/**
+ * How solid the heatmap's squares are, from 0 (invisible) to 1 (hides the map beneath).
+ * Low enough that roads and place names show through. The squares use `RISK_COLORS`, so
+ * a square and a dot with the same level have the same color.
+ */
+export const HEATMAP_OPACITY = 0.35;

@@ -1,9 +1,48 @@
-import type { PlannedCheckpoint, PlannedRoute, RiskLevel, TripPlan } from '@/features/trip-planner';
+import {
+  RISK_LEVELS,
+  type Heatmap,
+  type PlannedCheckpoint,
+  type PlannedRoute,
+  type RiskLevel,
+  type TripPlan,
+} from '@/features/trip-planner';
 
 /**
  * A small two-route plan for the map's tests. Route A runs east along latitude 40,
- * Route B along latitude 41 and further east, with a Severe checkpoint.
+ * Route B along latitude 41 and further east, with a Severe checkpoint. Its heatmap has
+ * two half-degree cells.
  */
+
+/** Hours 0 to 48 after departure. */
+const HEATMAP_HOUR_COUNT = 49;
+
+/** Positions in `RISK_LEVELS`, as the answer sends them. */
+const LOW = RISK_LEVELS.indexOf('low');
+const MODERATE = RISK_LEVELS.indexOf('moderate');
+const SEVERE = RISK_LEVELS.indexOf('severe');
+const UNKNOWN = RISK_LEVELS.indexOf('unknown');
+
+/** A cell's levels: `before` until `changeHour`, then `after`. */
+function hoursChangingAt(changeHour: number, before: number, after: number): number[] {
+  return Array.from({ length: HEATMAP_HOUR_COUNT }, (_, hour) =>
+    hour < changeHour ? before : after,
+  );
+}
+
+export function twoCellHeatmap(): Heatmap {
+  return {
+    start_utc: '2026-12-13T12:00:00Z',
+    hour_count: HEATMAP_HOUR_COUNT,
+    cell_size_deg: 0.5,
+    levels: [...RISK_LEVELS],
+    cells: [
+      // Low for a day, then Severe.
+      { lat: 40.25, lng: -99.75, hours: hoursChangingAt(24, LOW, SEVERE) },
+      // Moderate, then past the end of the forecast from hour 40.
+      { lat: 40.75, lng: -99.25, hours: hoursChangingAt(40, MODERATE, UNKNOWN) },
+    ],
+  };
+}
 
 function checkpoint(mile: number, lng: number, lat: number, level: RiskLevel): PlannedCheckpoint {
   return {
@@ -52,6 +91,7 @@ export function twoRoutePlan(): TripPlan {
     recommended_route_id: 'route-a',
     recommendation_reason: 'Route A has the fewest Severe miles.',
     ranked_route_ids: ['route-a', 'route-b'],
+    heatmap: twoCellHeatmap(),
     notes: [],
   };
 }

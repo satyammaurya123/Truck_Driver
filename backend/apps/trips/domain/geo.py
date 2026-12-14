@@ -108,6 +108,22 @@ def simplify(points: Sequence[GeoPoint], tolerance_miles: float) -> tuple[GeoPoi
     return tuple(point for point, kept in zip(points, keep, strict=True) if kept)
 
 
+def distance_to_segment_miles(point: GeoPoint, start: GeoPoint, end: GeoPoint) -> float:
+    """Shortest distance from point to the straight segment start-end.
+
+    Flattens around point's latitude. Route segments are straight in degrees and
+    this flattening is linear in degrees, so the segment stays straight. The only
+    error is the east-west scale: at US latitudes it is off by under 1% when the
+    nearest point of the segment is within 25 miles.
+    """
+    miles_per_degree_of_longitude = MILES_PER_DEGREE_OF_LATITUDE * math.cos(math.radians(point.lat))
+
+    def flat(p: GeoPoint) -> tuple[float, float]:
+        return (p.lng * miles_per_degree_of_longitude, p.lat * MILES_PER_DEGREE_OF_LATITUDE)
+
+    return _distance_to_segment(flat(point), flat(start), flat(end))
+
+
 def _distance_to_segment(
     point: tuple[float, float], start: tuple[float, float], end: tuple[float, float]
 ) -> float:

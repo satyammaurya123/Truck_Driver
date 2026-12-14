@@ -6,7 +6,9 @@ from typing import Any, ClassVar
 from rest_framework import serializers
 
 from apps.trips.domain.entities import GeoPoint
+from apps.trips.domain.enums import RiskLevel
 from apps.trips.domain.geo import simplify
+from apps.trips.domain.heatmap import HEATMAP_HOUR_COUNT, Heatmap
 from apps.trips.services.trip_planner import PlannedRoute, TripRequest
 
 # The brief's sampling choices.
@@ -21,6 +23,10 @@ DISPLAY_TOLERANCE_MILES = 0.01
 # What <input type="datetime-local"> sends, with or without seconds.
 LOCAL_TIME_FORMATS = ("%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S")
 COORDINATE_DECIMALS = 5  # about 1 m
+# Heatmap hours carry an index into this list instead of the level's name, which keeps
+# 250 cells x 49 hours small. Same order as the front end's RISK_LEVELS.
+HEATMAP_LEVELS = tuple(RiskLevel)
+HEATMAP_LEVEL_INDEX = {level: index for index, level in enumerate(HEATMAP_LEVELS)}
 
 
 # ---- Request ----
@@ -148,6 +154,35 @@ class RouteSerializer(serializers.Serializer):
         ]
 
 
+class HeatmapSerializer(serializers.Serializer):
+    """One Heatmap: per cell, one level index per hour from departure."""
+
+    start_utc = serializers.DateTimeField()
+    hour_count = serializers.SerializerMethodField()
+    cell_size_deg = serializers.FloatField()
+    levels = serializers.SerializerMethodField()
+    cells = serializers.SerializerMethodField()
+
+    def get_hour_count(self, _heatmap: Heatmap) -> int:
+        return HEATMAP_HOUR_COUNT
+
+    def get_levels(self, _heatmap: Heatmap) -> list[str]:
+        return [level.value for level in HEATMAP_LEVELS]
+
+    def get_cells(self, heatmap: Heatmap) -> list[dict[str, Any]]:
+        # Plain dicts, not a nested serializer: 250 cells x 49 hours is the largest part
+        # of the answer, and DRF fields per value would be slow.
+        return [
+            {
+                # Centers are multiples of 0.125 degrees, exact as floats: no rounding.
+                "lat": cell.center.lat,
+                "lng": cell.center.lng,
+                "hours": [HEATMAP_LEVEL_INDEX[level] for level in cell.levels],
+            }
+            for cell in heatmap.cells
+        ]
+
+
 class TripPlanSerializer(serializers.Serializer):
     """One TripPlan."""
 
@@ -161,6 +196,7 @@ class TripPlanSerializer(serializers.Serializer):
     ranked_route_ids = serializers.ListField(
         child=serializers.CharField(), source="recommendation.ranked_route_ids"
     )
+    heatmap = HeatmapSerializer(allow_null=True)  # null when the trip is too long for it
     notes = serializers.ListField(child=serializers.CharField())
 
 
