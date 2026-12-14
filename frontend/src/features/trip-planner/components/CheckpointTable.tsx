@@ -1,4 +1,9 @@
-import { describeRisk, formatPrecipitation, formatTimeIn, formatWindMph } from '../lib/format';
+import {
+  describeRisk,
+  formatCheckpointEta,
+  formatPrecipitation,
+  formatWindMph,
+} from '../lib/format';
 import type { PlannedRoute } from '../types';
 import styles from './RouteSummaries.module.css';
 
@@ -32,7 +37,7 @@ export function CheckpointTable({ route, timeZone }: CheckpointTableProps) {
             {route.checkpoints.map((checkpoint) => (
               <tr key={checkpoint.mile}>
                 <th scope="row">{checkpoint.mile.toFixed(1)}</th>
-                <td>{formatTimeIn(checkpoint.eta_utc, timeZone)}</td>
+                <td>{formatCheckpointEta(checkpoint, timeZone)}</td>
                 <td>{describeRisk(checkpoint)}</td>
                 <td>{formatWindMph(checkpoint.weather?.wind_mph ?? null)}</td>
                 <td>{formatWindMph(checkpoint.weather?.wind_gust_mph ?? null)}</td>

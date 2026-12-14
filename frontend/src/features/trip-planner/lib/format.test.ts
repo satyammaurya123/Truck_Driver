@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
-import type { PlannedCheckpoint } from '../types';
+import type { PlannedCheckpoint, PlannedRoute } from '../types';
+import { oneRoutePlan } from './fixtures/plans';
 import {
   describeCheckpoint,
   describeRisk,
+  formatArrival,
   formatAverageRisk,
+  formatCheckpointEta,
   formatDuration,
   formatMiles,
   formatPrecipitation,
@@ -70,6 +73,73 @@ describe('formatTimeIn', () => {
   });
 });
 
+describe('formatCheckpointEta', () => {
+  const ORIGIN_CENTRAL = 'America/Chicago';
+  // I-20 at Marshall, Texas: about mile 150 of Dallas to Atlanta.
+  const NEAR_DALLAS = { lat: 32.5449, lng: -94.3674 };
+  const ATLANTA = { lat: 33.749, lng: -84.388 };
+  const CHICAGO = { lat: 41.8781, lng: -87.6298 };
+  const DENVER = { lat: 39.7392, lng: -104.9903 };
+
+  it('keeps Central time while the truck is still in Texas', () => {
+    const checkpoint = { ...CHECKPOINT, ...NEAR_DALLAS, eta_utc: '2026-12-14T12:08:00Z' };
+    expect(formatCheckpointEta(checkpoint, ORIGIN_CENTRAL)).toBe('Mon, Dec 14, 06:08 CST');
+  });
+
+  it("shows Eastern time near Atlanta, an hour ahead of the origin's clock", () => {
+    const etaUtc = '2026-12-14T21:48:00Z';
+    const checkpoint = { ...CHECKPOINT, ...ATLANTA, eta_utc: etaUtc };
+
+    expect(formatTimeIn(etaUtc, ORIGIN_CENTRAL)).toBe('Mon, Dec 14, 15:48 CST');
+    expect(formatCheckpointEta(checkpoint, ORIGIN_CENTRAL)).toBe('Mon, Dec 14, 16:48 EST');
+  });
+
+  it('shows Central time at Chicago and Mountain time at Denver', () => {
+    const atChicago = { ...CHECKPOINT, ...CHICAGO, eta_utc: '2026-12-14T10:00:00Z' };
+    const atDenver = { ...CHECKPOINT, ...DENVER, eta_utc: '2026-12-15T00:30:00Z' };
+
+    expect(formatCheckpointEta(atChicago, ORIGIN_CENTRAL)).toBe('Mon, Dec 14, 04:00 CST');
+    expect(formatCheckpointEta(atDenver, ORIGIN_CENTRAL)).toBe('Mon, Dec 14, 17:30 MST');
+  });
+
+  it("falls back to the origin's zone for a position off the globe", () => {
+    expect(formatCheckpointEta({ ...CHECKPOINT, lat: 95 }, ORIGIN_CENTRAL)).toBe(
+      'Sun, Dec 13, 06:28 CST',
+    );
+  });
+});
+
+describe('formatArrival', () => {
+  /** The recorded route, driven between two [lng, lat] points and arriving at the time. */
+  function routeBetween(
+    origin: [number, number],
+    destination: [number, number],
+    arrivalUtc: string,
+  ): PlannedRoute {
+    const [route] = oneRoutePlan().routes;
+    if (route === undefined) {
+      throw new Error('The recorded plan has no route.');
+    }
+    return { ...route, geometry: [origin, destination], arrival_utc: arrivalUtc };
+  }
+
+  it('shows the arrival on the clock at the destination: EST at Atlanta, MST at Denver', () => {
+    const dallasToAtlanta = routeBetween(
+      [-96.797, 32.7767],
+      [-84.388, 33.749],
+      '2026-12-14T21:48:00Z',
+    );
+    const chicagoToDenver = routeBetween(
+      [-87.6298, 41.8781],
+      [-104.9903, 39.7392],
+      '2026-12-15T00:30:00Z',
+    );
+
+    expect(formatArrival(dallasToAtlanta, 'America/Chicago')).toBe('Mon, Dec 14, 16:48 EST');
+    expect(formatArrival(chicagoToDenver, 'America/Chicago')).toBe('Mon, Dec 14, 17:30 MST');
+  });
+});
+
 describe('describeRisk', () => {
   it('names the cause of a raised level', () => {
     expect(describeRisk(CHECKPOINT)).toBe('High, from wind');
@@ -98,6 +168,14 @@ describe('describeCheckpoint', () => {
       { label: 'Rain', value: '0.10 in/hr' },
       { label: 'Snow', value: '0.00 in/hr' },
     ]);
+  });
+
+  it("gives the ETA on the checkpoint's own clock, not the origin's", () => {
+    const atAtlanta = { ...CHECKPOINT, lat: 33.749, lng: -84.388, eta_utc: '2026-12-14T21:48:00Z' };
+    expect(describeCheckpoint(atAtlanta, 'America/Chicago')[0]).toEqual({
+      label: 'ETA',
+      value: 'Mon, Dec 14, 16:48 EST',
+    });
   });
 
   it('says what is missing when the forecast had no data', () => {

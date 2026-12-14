@@ -1,10 +1,10 @@
 import { useId } from 'react';
 
 import {
+  formatArrival,
   formatAverageRisk,
   formatDuration,
   formatMiles,
-  formatTimeIn,
   RISK_LABELS,
 } from '../lib/format';
 import type { RankedRoute } from '../lib/routeOrder';
@@ -60,7 +60,7 @@ export function RouteCard({
         <dt>Driving time</dt>
         <dd>{formatDuration(route.duration_seconds)}</dd>
         <dt>Arrival</dt>
-        <dd>{formatTimeIn(route.arrival_utc, timeZone)}</dd>
+        <dd>{formatArrival(route, timeZone)}</dd>
         <dt>Average risk</dt>
         <dd>{formatAverageRisk(route.average_risk)}</dd>
       </dl>

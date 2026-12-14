@@ -1,4 +1,6 @@
-import type { PlannedCheckpoint, RiskFactor, RiskLevel } from '../types';
+import tzLookup from '@photostructure/tz-lookup';
+
+import type { PlannedCheckpoint, PlannedRoute, RiskFactor, RiskLevel } from '../types';
 
 /**
  * Text for the plan's numbers, shared by the route summaries and the map's popups, so a
@@ -76,7 +78,8 @@ const timeFormats = new Map<string, Intl.DateTimeFormat>();
 
 /**
  * A UTC time as the clock reads in the zone, such as "Sun, Dec 13, 06:28 CST". The plan
- * shows every time in the origin's zone, the zone the departure was entered in.
+ * shows its times in the origin's zone, the zone the departure was entered in, except
+ * checkpoint ETAs and route arrivals: see `formatCheckpointEta` and `formatArrival`.
  */
 export function formatTimeIn(utc: string, timeZone: string): string {
   let format = timeFormats.get(timeZone);
@@ -108,6 +111,49 @@ function makeTimeFormat(timeZone: string): Intl.DateTimeFormat {
   }
 }
 
+/**
+ * A checkpoint's ETA on the clock where the checkpoint is, such as "Mon, Dec 14, 16:48 EST"
+ * near Atlanta on a trip that left Dallas on Central time. A trip can cross a zone line,
+ * and past it the origin's clock would be an hour off.
+ */
+export function formatCheckpointEta(checkpoint: PlannedCheckpoint, originTimeZone: string): string {
+  return formatTimeIn(
+    checkpoint.eta_utc,
+    timeZoneAt(checkpoint.lat, checkpoint.lng, originTimeZone),
+  );
+}
+
+/**
+ * A route's arrival on the clock at its destination, the last point of its geometry, such
+ * as "Mon, Dec 14, 16:48 EST" for Dallas to Atlanta. It then reads the same as the ETA of
+ * the checkpoint at the destination.
+ */
+export function formatArrival(route: PlannedRoute, originTimeZone: string): string {
+  const destination = route.geometry.at(-1);
+  // A route with no geometry has no position to look up.
+  const timeZone =
+    destination === undefined
+      ? originTimeZone
+      : timeZoneAt(destination[1], destination[0], originTimeZone); // geometry is [lng, lat]
+  return formatTimeIn(route.arrival_utc, timeZone);
+}
+
+/**
+ * The IANA zone at a position, looked up offline, so a plan costs no extra API calls. The
+ * lookup is approximate and can be wrong very close to a zone line.
+ */
+function timeZoneAt(lat: number, lng: number, originTimeZone: string): string {
+  try {
+    return tzLookup(lat, lng);
+  } catch (error) {
+    if (!(error instanceof RangeError)) {
+      throw error;
+    }
+    // A position off the globe, which the back end never sends: the origin's zone.
+    return originTimeZone;
+  }
+}
+
 /** "Low", "High, from wind", "No Travel, from wind and load weight", "Unknown". */
 export function describeRisk(checkpoint: PlannedCheckpoint): string {
   const label = RISK_LABELS[checkpoint.risk_level];
@@ -122,10 +168,13 @@ export function describeRisk(checkpoint: PlannedCheckpoint): string {
 }
 
 /** What a checkpoint's popup lists: when the truck is there, the risk and the weather. */
-export function describeCheckpoint(checkpoint: PlannedCheckpoint, timeZone: string): DetailRow[] {
+export function describeCheckpoint(
+  checkpoint: PlannedCheckpoint,
+  originTimeZone: string,
+): DetailRow[] {
   const weather = checkpoint.weather;
   const rows: DetailRow[] = [
-    { label: 'ETA', value: formatTimeIn(checkpoint.eta_utc, timeZone) },
+    { label: 'ETA', value: formatCheckpointEta(checkpoint, originTimeZone) },
     { label: 'Risk', value: describeRisk(checkpoint) },
     {
       label: 'Wind',
