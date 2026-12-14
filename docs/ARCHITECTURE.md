@@ -207,11 +207,11 @@ RouteRiskSummary list for all routes
 
 ## Hosting
 
-Both services are on Render's free plan, described in `render.yaml` at the repo root (a Render Blueprint). See Phase 7 in `WALKTHROUGH.md`.
+The API is on Render's free plan, described in `render.yaml` at the repo root (a Render Blueprint). The web app is on Firebase Hosting's free (Spark) plan, configured in `frontend/firebase.json`. See Phase 7 in `WALKTHROUGH.md`.
 
 ```
-browser --HTTPS--> Render CDN: static site "truck-weather-router"   (frontend/dist, Brotli)
-   |                 /assets/*  Cache-Control: public, max-age=31536000, immutable
+browser --HTTPS--> Firebase Hosting CDN: https://truck-driver-1f209.web.app   (frontend/dist, Brotli)
+   |                 /assets/**  Cache-Control: public, max-age=31536000, immutable
    +--HTTPS (fetch, CORS)--> Render proxy --HTTP--> web service "truck-weather-router-api"
                                                      gunicorn (2 sync workers, 60 s timeout)
                                                      -> Django, config.settings.prod
@@ -222,7 +222,9 @@ browser --HTTPS--> Render CDN: static site "truck-weather-router"   (frontend/di
 | --- | --- | --- |
 | WSGI server | `backend/gunicorn.conf.py`, `requirements/prod.txt` | gunicorn 27.0.1, Unix only; locally `runserver` |
 | Production settings | `config/settings/prod.py` | `DEBUG` off; host names from `RENDER_EXTERNAL_HOSTNAME` and `DJANGO_ALLOWED_HOSTS`; HTTPS redirect; 3 deploy-check warnings silenced, each with its reason |
-| Secrets | Render dashboard (`sync: false`) | `DJANGO_SECRET_KEY`, `HERE_API_KEY`, `CORS_ALLOWED_ORIGINS`, `VITE_API_BASE_URL` |
+| Secrets | Render dashboard (`sync: false`) | `DJANGO_SECRET_KEY`, `HERE_API_KEY`, `CORS_ALLOWED_ORIGINS` (the two Firebase Hosting addresses) |
+| API address for the web app | `frontend/.env.production.local` (gitignored) | `VITE_API_BASE_URL`; Vite writes it into the build, so a new address means a new build and deploy |
+| Web app hosting | `frontend/firebase.json` | Serves `dist`; year-long cache for `/assets/**`; deployed with `firebase deploy --only hosting --project truck-driver-1f209` |
 | Build check | `manage.py check --deploy --fail-level WARNING` | Any new deploy warning fails the build |
 | Database | none on Render | No endpoint uses it, so no migrations run |
 | Weather cache | `backend/.cache/weather` on the instance's disk | Wiped on every restart and sleep |

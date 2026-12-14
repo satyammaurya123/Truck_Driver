@@ -20,7 +20,8 @@ ALLOWED_HOSTS = [*env_list("DJANGO_ALLOWED_HOSTS"), *env_list("RENDER_EXTERNAL_H
 if not ALLOWED_HOSTS:
     raise ImproperlyConfigured("DJANGO_ALLOWED_HOSTS must be set outside Render.")
 
-# The hosted front end, such as https://truck-router.onrender.com (no trailing slash).
+# The hosted front end's addresses on Firebase Hosting, comma-separated, such as
+# https://<project-id>.web.app,https://<project-id>.firebaseapp.com (no trailing slash).
 # Without it the browser blocks every API response, so fail at startup instead.
 CORS_ALLOWED_ORIGINS = env_list("CORS_ALLOWED_ORIGINS")
 if not CORS_ALLOWED_ORIGINS:

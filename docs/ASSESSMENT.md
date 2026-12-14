@@ -79,6 +79,6 @@ Prefer, in this order:
 | Recommendation | Phase 1 (ranker), Step 3b | Done |
 | Routes, checkpoints, risk, ETAs, summaries on a map | Step 4c (map), Step 4d (summaries) | Done |
 | Heatmap with 0–48 hour slider | Phase 5 (Steps 5a to 5d) | Done |
-| Hosted application | Phase 7 (Render, free plan) | In progress: Step 7a (production code) built; deploy next |
+| Hosted application | Phase 7 (API on Render, web app on Firebase Hosting; both free plans) | Live since Step 7b: https://truck-driver-1f209.web.app. Step 7c (checks) and 7d (README) next |
 | Loom walkthrough | The owner | Planned |
 | Login | Not asked for | Not built (owner's decision, Phase 5) |

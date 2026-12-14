@@ -1956,7 +1956,7 @@ The brief's deliverables include a "Hosted application". Phase 6 (login) is not 
 | Step | What | Who |
 | --- | --- | --- |
 | 7a | Production code: gunicorn, production settings, gzip, a health check that wakes the server, `render.yaml` | Claude |
-| 7b | Deploy: merge into `main`, push, create the Render Blueprint, type in the secrets | The owner, with the steps below |
+| 7b | Deploy: merge into `main`, push, the API on Render (Blueprint, secrets typed in), the web app on Firebase Hosting | The owner, with Claude's steps; Claude wrote `firebase.json` and trimmed `render.yaml` |
 | 7c | Check the hosted app: compression, CORS, HTTPS, cache headers, wake-up time, plan time on the free CPU | Claude (with the owner's permission) and the owner (browser) |
 | 7d | The full README, and the Phase 7 summary | Claude |
 
@@ -1968,6 +1968,7 @@ The brief's deliverables include a "Hosted application". Phase 6 (login) is not 
 | 2 | Which WSGI server? (a new back-end package) | gunicorn 27.0.1 | Render's Django guide uses it; Django's docs say `runserver` is not for production |
 | 3 | The free server sleeps; what then? | Wake it when the page opens: a small `GET /api/health`, and a line on screen while it starts | The first search or plan would otherwise fail during the minute the server takes to wake |
 | 4 | Compression | Django's `GZipMiddleware` now | Built in, works on any host; Render's docs do not say whether it compresses API answers |
+| 5 | (Step 7b) Where does the web app go? | Firebase Hosting, free Spark plan. The API stays on Render | The owner's choice. It replaces the front-end half of decision 1: `render.yaml` now holds only the API |
 
 ### What the docs taught us
 
@@ -2023,7 +2024,7 @@ The brief's deliverables include a "Hosted application". Phase 6 (login) is not 
 | `backend/config/settings/base.py` | `GZipMiddleware`, between `SecurityMiddleware` and `CommonMiddleware` |
 | `backend/config/settings/prod.py` | Host names from `RENDER_EXTERNAL_HOSTNAME` and `DJANGO_ALLOWED_HOSTS` (none: fail at startup); `SECURE_SSL_REDIRECT`; 3 deploy-check warnings silenced, each with its reason |
 | `backend/apps/trips/api/views.py`, `urls.py` | `HealthView`: `GET /api/health` answers `{"status": "ok"}` and calls no provider |
-| `render.yaml` (repo root) | The Blueprint: the API (Python, free, `backend/`) and the front end (static, `frontend/`), versions, secrets to type in, the `/assets/*` cache header |
+| `render.yaml` (repo root) | The Blueprint: the API (Python, free, `backend/`) and the front end (static, `frontend/`), versions, secrets to type in, the `/assets/*` cache header. Step 7b removed the front end (decision 5) |
 | `.env.example` | How to make a 50-character secret key; `DJANGO_ALLOWED_HOSTS` is optional on Render |
 | `frontend/src/features/server-status/` (new feature) | `useServerState()`: checks `/api/health` when the page opens, retries every 2 seconds for up to 3 minutes. `ServerStatusMessage`: one live-region line while the server wakes or when it cannot be reached |
 | `frontend/src/app/TripPlannerScreen.tsx` | The server line at the top of the side panel |
@@ -2046,8 +2047,8 @@ Tests: back end 10 new (274 in all); front end 12 new (181 in all).
 ### How a request reaches Django on Render
 
 ```
-browser (https://truck-weather-router.onrender.com, from Render's CDN)
-  fetch https://truck-weather-router-api.onrender.com/api/...
+browser (https://truck-driver-1f209.web.app, from Firebase Hosting's CDN, since Step 7b)
+  fetch https://truck-weather-router-api-b4u8.onrender.com/api/...
     -> Render's proxy: HTTPS ends here; X-Forwarded-Proto: https
     -> gunicorn on 0.0.0.0:$PORT, one of 2 sync workers
        -> Django (config.settings.prod)
@@ -2097,20 +2098,13 @@ With these, the check reports "no issues (3 silenced)". Render's build runs it w
 | The page retries the health check for 3 minutes, by time, not by count | During the wake, a try may fail at once (a host page) or only after 5 s | Up to 3 minutes of quiet background requests |
 | The server line says nothing while all is well | A quick answer shows no flash | A 5-second pause before "Connecting..." when the first try hangs |
 | The secret key is typed in, not generated | Render's 44 characters fail Django's check | One manual step |
-| `/assets/*` kept for a year by browsers | Vite names each file by its content's hash | `index.html` follows Render's default caching (checked in 7c) |
-| Node 22.23.4 on Render | The version the build and tests use in development | Updated by hand |
+| `/assets/*` kept for a year by browsers | Vite names each file by its content's hash | `index.html` follows the host's default caching. Since Step 7b that is Firebase's: `max-age=3600` |
+| Node 22.23.4 on Render | The version the build and tests use in development | Updated by hand. Since Step 7b the web app is built on the owner's machine, not on Render |
 | `oregon` region | Render's default; the trips are in the US | Farther from the owner, nearer most US users |
 
-### Values typed into Render (Step 7b)
+### Values typed into Render
 
-| Service | Key | Value |
-| --- | --- | --- |
-| API | `DJANGO_SECRET_KEY` | Made once with `python -c "import secrets; print(secrets.token_urlsafe(50))"` (67 characters); never saved in the repo |
-| API | `HERE_API_KEY` | The HERE key from `backend/.env` |
-| API | `CORS_ALLOWED_ORIGINS` | `https://truck-weather-router.onrender.com` |
-| Front end | `VITE_API_BASE_URL` | `https://truck-weather-router-api.onrender.com` |
-
-If Render adds a suffix to either name (when the name is taken), these two addresses change to match, and the front end is built again.
+Moved to Step 7b, which has the values that were really used.
 
 ### How to run and verify
 
@@ -2130,6 +2124,8 @@ In the browser: stop the back end, start the front end (`npm run dev`). Within a
 
 ### Not verified yet
 
+As of Step 7a. Step 7b settled some of these; see its own list.
+
 - **Nothing has run on Render yet** (Step 7b). Gunicorn cannot run on Windows, so `gunicorn.conf.py` and gunicorn on Python 3.14 run for the first time there.
 - `render.yaml` was not checked by a YAML parser (none is installed here); Render checks it when the Blueprint is created.
 - What a `fetch` gets while the free server wakes, and how long the wake takes.
@@ -2137,3 +2133,107 @@ In the browser: stop the back end, start the front end (`npm run dev`). Within a
 - Whether Render's proxy compresses answers itself, or passes Django's gzip through.
 - Plan time on 0.1 CPU, memory use of 2 workers, and the weather cache on the instance's disk.
 - The browser line was checked by tests and by reading; the browser check above was not run by Claude (no browser here).
+
+## Step 7b: Deploy
+
+The app is live (14 Dec 2026):
+
+| Piece | Host | Address |
+| --- | --- | --- |
+| Web app | Firebase Hosting, Spark (free) plan, project `truck-driver-1f209` | https://truck-driver-1f209.web.app (also `.firebaseapp.com`) |
+| API | Render, free web service `truck-weather-router-api` | https://truck-weather-router-api-b4u8.onrender.com |
+
+Render added `-b4u8` to the API's name because the plain name was taken, so the address is read from the dashboard, never guessed.
+
+### What changed in the repo
+
+| File | Change | Why |
+| --- | --- | --- |
+| `render.yaml` | The front-end static service removed; comments name Firebase | Decision 5: the web app is on Firebase. Without this, the Blueprint creates a second, unused copy on Render |
+| `frontend/firebase.json` (new) | `public: dist`, Firebase's default `ignore` list, a year-long `Cache-Control` for `/assets/**` | The same cache rule the Render static site had. Vite puts a content hash in every file name under `/assets/` |
+| `.env.example`, `backend/config/settings/prod.py` | Comments now name Firebase, and say where the build's API address goes | So the next reader sets the right values |
+| `README.md`, `docs/ARCHITECTURE.md`, `docs/ASSESSMENT.md` | Live addresses, how to deploy, the hosting diagram, the status | The docs match what runs |
+
+No `.firebaserc`: the Firebase docs read do not show its format, so it is not written by guess. The deploy command names the project instead (`--project truck-driver-1f209`).
+
+### What the docs taught us
+
+**Firebase Hosting** (full-config, manage-cache, CLI):
+
+| Finding | Decision |
+| --- | --- |
+| `public` "specifies which directory to deploy"; `ignore` takes `.gitignore`-style globs; the docs' default is `firebase.json`, `**/.*`, `**/node_modules/**` | `public: dist`, the default `ignore` |
+| `headers`: a `source` URL pattern, matched to the request path, and a list of `key`/`value` pairs. The docs show both `"404.html"` and `"/posts/**"` forms | `"source": "/assets/**"` |
+| The docs' example comment says it "Overrides the default 1 hour browser cache" | `index.html` keeps that default. Seen live: `Cache-Control: max-age=3600` |
+| "If you redeploy your site's content, Firebase Hosting automatically clears all your cached content across the CDN" | No cache-clearing step after a deploy |
+| The CLI "requires Node.js v18.0.0 or later"; installed with `npm install -g firebase-tools` | Node 22.23.4, as in development |
+
+**Render Blueprints** (infrastructure-as-code):
+
+| Finding | Decision |
+| --- | --- |
+| "By default, Render automatically updates affected resources every time you push Blueprint changes to your linked branch" | Pushing the trimmed `render.yaml` was enough; no manual sync |
+| "removing a definition from a Blueprint file does not delete the corresponding resource" | The stray static site is deleted by hand in the dashboard |
+| "If you delete a Blueprint-managed resource, Render recreates it the next time you sync your Blueprint!" | Delete it only after the sync that removed it from `render.yaml` |
+
+### The values used
+
+Typed into Render's dashboard (API service, **Environment**):
+
+| Key | Value |
+| --- | --- |
+| `DJANGO_SECRET_KEY` | Made with `python -c "import secrets; print(secrets.token_urlsafe(50))"`; never saved in the repo or in `backend/.env` |
+| `HERE_API_KEY` | The HERE key from `backend/.env` |
+| `CORS_ALLOWED_ORIGINS` | `https://truck-driver-1f209.web.app,https://truck-driver-1f209.firebaseapp.com` (Firebase serves the site at both) |
+
+On the owner's machine, for the web app's build: `frontend/.env.production.local` (gitignored) holds `VITE_API_BASE_URL=https://truck-weather-router-api-b4u8.onrender.com`.
+
+| File | Read by `npm run dev` | Read by `npm run build` |
+| --- | --- | --- |
+| `frontend/.env` | Yes | Yes |
+| `frontend/.env.production.local` | No | Yes |
+
+So the Render address goes in `.env.production.local`. In `.env`, `npm run dev` would call Render too, and Render's CORS refuses `localhost`. Vite writes the address into the JS at build time: a new API address means a new build and deploy. Without it the build still passes, but the page shows an error when it opens (`config.ts`).
+
+### The steps, in order
+
+1. Test locally the production way: the checks, `manage.py check --deploy` with production settings, then `npm run build` and `npm run preview` (port 4173) against `runserver` with `CORS_ALLOWED_ORIGINS=http://localhost:4173`.
+2. Merge `feature5/heatmap` into `main` (PR #3).
+3. Render: **New** → **Blueprint** → the repo, branch `main`. Type in the three values above.
+4. Push the trimmed `render.yaml` (`git pull --rebase origin main` first, because PR #3's merge commit was only on GitHub).
+5. Firebase: create the project in the console (no web app registered: no Firebase SDK is used). Then `npm install -g firebase-tools`, `firebase login`.
+6. From `frontend/`: `npm run build`, then `firebase deploy --only hosting --project truck-driver-1f209`.
+7. Delete the stray Render static site by hand (after step 4's sync).
+
+### What went wrong, and the fix
+
+| What happened | Cause | Fix |
+| --- | --- | --- |
+| Render created a static site `truck-weather-router-egaq` as well as the API | The Blueprint read PR #3's merge commit, whose `render.yaml` still had the front end. The trimmed file was not pushed yet | Push the trimmed `render.yaml`, let Render sync, then delete the static site by hand |
+| `git push` rejected ("fetch first") | PR #3 was merged on GitHub, so GitHub's `main` had a commit the local `main` lacked | `git pull --rebase origin main`, then push |
+| The API's first build failed: `ImproperlyConfigured: DJANGO_SECRET_KEY must be set in production.` | The value was left empty when the Blueprint was created | Typed in under **Environment** → **Save, rebuild, and deploy**. The guard in `prod.py` did its job: it stopped the build instead of running without a key |
+
+Both builds also showed that Python 3.14.10 and every package install on Render, and that the web app builds there with the same sizes as locally (312.60 kB, 97.21 kB gzip).
+
+### Checked on the live app (Claude, with `curl`, 14 Dec 2026)
+
+| Check | Result |
+| --- | --- |
+| API deploy | "Deploy succeeded", on commit `d2aaed2` |
+| `GET /api/health` over HTTPS | `200`, `{"status":"ok"}`. Gunicorn on Python 3.14 runs |
+| HTTPS redirect behind Render's proxy | No redirect loop on an HTTPS request, so Render sends `X-Forwarded-Proto: https` and `SECURE_SSL_REDIRECT` works |
+| CORS, from `https://truck-driver-1f209.web.app` | `access-control-allow-origin: https://truck-driver-1f209.web.app` |
+| CORS, from another site (`https://example.com`) | No `access-control-allow-origin`: the browser blocks it |
+| Web app page | `200`; `index.html` has `Cache-Control: max-age=3600` |
+| Main JS file | `Cache-Control: public, max-age=31536000, immutable`; `Content-Encoding: br` (Brotli, from Firebase) |
+| API address inside the live JS | `https://truck-weather-router-api-b4u8.onrender.com` |
+
+### Not verified yet
+
+- A full trip in the browser on the live app (search, plan, 3 routes, heatmap, slider): the owner checks it. There is no browser here.
+- What a `fetch` gets while the free server wakes, and how long the wake takes.
+- Whether Render redirects plain `http://` to HTTPS before Django.
+- Gzip on large API answers through Render's proxy: the health answer is under 200 bytes, so Django does not compress it.
+- Plan time on 0.1 CPU, memory use of 2 workers, and the weather cache on the instance's disk.
+- That the stray Render static site is deleted.
+- After a redeploy, a returning browser may keep the old `index.html` for up to an hour (`max-age=3600`). Whether the old release's files are still served meanwhile is not stated in the docs read.
