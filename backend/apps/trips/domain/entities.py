@@ -2,12 +2,11 @@
 
 from bisect import bisect_left
 from collections.abc import Mapping
-from dataclasses import dataclass
-from datetime import datetime, timedelta
+from dataclasses import dataclass, replace
+from datetime import datetime
 
 from .enums import RiskFactor, RiskLevel
-
-ONE_HOUR = timedelta(hours=1)
+from .hours import hour_at_or_after, nearest_hour
 
 
 @dataclass(frozen=True)
@@ -63,6 +62,15 @@ class Route:
 
 
 @dataclass(frozen=True)
+class Checkpoint:
+    """A place on a route where weather is checked, and when the truck gets there."""
+
+    mile: float  # distance from the start of the route
+    point: GeoPoint
+    eta_utc: datetime
+
+
+@dataclass(frozen=True)
 class WeatherReading:
     """Weather at one place and hour. None means the provider gave no value.
 
@@ -92,18 +100,24 @@ class PointForecast:
     hours: tuple[HourlyWeather, ...]
 
     def reading_at(self, moment_utc: datetime) -> WeatherReading | None:
-        """The reading for the hour that contains moment_utc, or None if it is missing.
+        """The weather a truck meets at moment_utc, or None if a needed hour is missing.
 
-        A reading at 13:00 covers 12:00 to 13:00, so the first reading at or after
-        the moment is the one that covers it.
+        Gusts, rain and snow come from the hour that contains the moment. A reading
+        at 15:00 covers 14:00 to 15:00, so that is the reading at or after the moment.
+        Wind is the value at one instant, so it comes from the nearest hour mark:
+        14:00 for 14:20, and 15:00 for 14:40.
         """
-        index = bisect_left(self.hours, moment_utc, key=lambda hour: hour.time_utc)
-        if index == len(self.hours):
+        covering = self._hour_at(hour_at_or_after(moment_utc))
+        nearest = self._hour_at(nearest_hour(moment_utc))
+        if covering is None or nearest is None:
             return None
-        hour = self.hours[index]
-        if hour.time_utc - moment_utc >= ONE_HOUR:
-            return None  # the covering hour is missing from the forecast
-        return hour.reading
+        return replace(covering.reading, wind_mph=nearest.reading.wind_mph)
+
+    def _hour_at(self, time_utc: datetime) -> HourlyWeather | None:
+        index = bisect_left(self.hours, time_utc, key=lambda hour: hour.time_utc)
+        if index < len(self.hours) and self.hours[index].time_utc == time_utc:
+            return self.hours[index]
+        return None
 
 
 @dataclass(frozen=True)

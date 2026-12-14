@@ -1,12 +1,11 @@
-import { RouteMap } from '@/features/route-map';
+import { AppProviders } from './providers/AppProviders';
+import { TripPlannerScreen } from './TripPlannerScreen';
 
-import { AppLayout } from './AppLayout';
-
-/** The root component: the page frame around the map. */
+/** The root component: app-wide providers around the one screen. */
 export function App() {
   return (
-    <AppLayout>
-      <RouteMap />
-    </AppLayout>
+    <AppProviders>
+      <TripPlannerScreen />
+    </AppProviders>
   );
 }

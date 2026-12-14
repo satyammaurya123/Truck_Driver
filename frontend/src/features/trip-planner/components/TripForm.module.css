@@ -1,0 +1,43 @@
+/* PLACEHOLDER STYLE: the owner designs the final UI. Layout only. */
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.hint,
+.error {
+  margin: 0;
+}
+
+/* Empty messages take no space. */
+.hint:empty,
+.error:empty {
+  display: none;
+}
+
+/* The suggestion list sits in the page flow, so it needs no background or layering. */
+.options {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.option,
+.activeOption {
+  padding: 0.25rem;
+  cursor: pointer;
+}
+
+/* The highlighted suggestion must be visible to keyboard users. */
+.activeOption {
+  outline: 2px solid;
+  outline-offset: -2px;
+}

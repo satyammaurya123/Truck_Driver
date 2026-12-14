@@ -20,12 +20,16 @@ def env_list(name: str, default: str = "") -> list[str]:
 INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
+    "corsheaders",
+    "rest_framework",
     "apps.accounts",
     "apps.trips",
 ]
 
-# API-only service with token auth: no sessions, CSRF, templates or admin.
+# API-only service: no sessions, CSRF, templates or admin.
 MIDDLEWARE = [
+    # First, so it also adds CORS headers to responses that later middleware returns early.
+    "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.common.CommonMiddleware",
 ]
@@ -51,8 +55,35 @@ LANGUAGE_CODE = "en-us"
 TIME_ZONE = "UTC"
 USE_TZ = True
 
+REST_FRAMEWORK = {
+    # JSON in and out only: the browsable API would need templates and sessions.
+    "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
+    "DEFAULT_PARSER_CLASSES": ["rest_framework.parsers.JSONParser"],
+    # No login yet: the assessment does not ask for one.
+    "DEFAULT_AUTHENTICATION_CLASSES": [],
+    "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.AllowAny"],
+    "UNAUTHENTICATED_USER": None,
+    # Every error leaves as {"error": {"code", "message", "field"}}.
+    "EXCEPTION_HANDLER": "core.exception_handler.api_exception_handler",
+    # Times leave in UTC, to the second: 2026-12-13T12:00:00Z.
+    "DATETIME_FORMAT": "%Y-%m-%dT%H:%M:%SZ",
+}
+
+# CORS: the browser lets the front end (another origin) read API responses only when
+# the API names that origin. dev.py and prod.py set CORS_ALLOWED_ORIGINS.
+# Only /api/ answers cross-origin requests. No cookies are sent, so credentials stay off.
+CORS_URLS_REGEX = r"^/api/.*$"
+# Only what the API uses. The library's defaults also allow PUT, PATCH, DELETE and
+# authorization headers, which no endpoint takes.
+CORS_ALLOW_METHODS = ("GET", "POST", "OPTIONS")
+CORS_ALLOW_HEADERS = ("accept", "content-type")
+
 # HERE routing and geocoding. Never sent to the front end.
 HERE_API_KEY = os.environ.get("HERE_API_KEY", "")
+
+# HERE routes by the whole truck's weight; the driver enters only the load.
+# An assumed empty tractor-trailer weight is added to it.
+EMPTY_TRUCK_WEIGHT_LB = 35_000
 
 LOGGING = {
     "version": 1,

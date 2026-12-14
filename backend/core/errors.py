@@ -17,6 +17,21 @@ class AppError(Exception):
         self.field = field
 
 
+class InvalidInputError(AppError):
+    """The input is well-formed but cannot be used, such as a departure in the past."""
+
+    code = "invalid_input"
+    http_status = 400
+
+
+class RouteNotFoundError(AppError):
+    code = "route_not_found"
+    http_status = 422
+
+    def __init__(self) -> None:
+        super().__init__("No truck route was found between these places.")
+
+
 class ProviderError(AppError):
     """An external provider (routing, geocoding, weather) failed."""
 

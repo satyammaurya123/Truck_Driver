@@ -1,6 +1,7 @@
 """Open-Meteo weather adapter against a real recorded response."""
 
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta, timezone
 from typing import Any
 
@@ -22,10 +23,11 @@ FIXTURE = "open_meteo/forecast_chicago_omaha_denver.json"
 CHICAGO = GeoPoint(41.8781, -87.6298)
 OMAHA = GeoPoint(41.2565, -95.9345)
 DENVER = GeoPoint(39.7392, -104.9903)
-# The request the fixture was recorded with.
+# A request that sends the start_hour (12:00) and end_hour (04:00) the fixture was
+# recorded with.
 RECORDED_REQUEST = ForecastRequest(
     points=(CHICAGO, OMAHA, DENVER),
-    start_utc=datetime(2026, 12, 13, 11, 20, tzinfo=UTC),
+    start_utc=datetime(2026, 12, 13, 11, 40, tzinfo=UTC),
     end_utc=datetime(2026, 12, 14, 3, 10, tzinfo=UTC),
 )
 
@@ -78,9 +80,14 @@ def test_readings_are_in_mph_and_inches() -> None:
 
 def test_every_moment_in_the_window_has_a_reading() -> None:
     chicago = forecasts_for(recorded_body())[0]
+    first, next_to_last, last = chicago.hours[0], chicago.hours[-2], chicago.hours[-1]
 
-    assert chicago.reading_at(RECORDED_REQUEST.start_utc) == chicago.hours[0].reading
-    assert chicago.reading_at(RECORDED_REQUEST.end_utc) == chicago.hours[-1].reading
+    # 11:40: 12:00 is both the nearest hour and the hour that covers it.
+    assert chicago.reading_at(RECORDED_REQUEST.start_utc) == first.reading
+    # 03:10: wind from 03:00, the nearest hour; gusts, rain and snow from 04:00.
+    assert chicago.reading_at(RECORDED_REQUEST.end_utc) == replace(
+        last.reading, wind_mph=next_to_last.reading.wind_mph
+    )
 
 
 def test_request_asks_for_our_units_and_whole_hours_around_the_window() -> None:
@@ -95,8 +102,8 @@ def test_request_asks_for_our_units_and_whole_hours_around_the_window() -> None:
     assert params["precipitation_unit"] == "inch"
     assert params["timeformat"] == "unixtime"
     assert params["timezone"] == "GMT"
-    assert params["start_hour"] == "2026-12-13T12:00"  # 11:20 is covered by the 12:00 reading
-    assert params["end_hour"] == "2026-12-14T04:00"  # 03:10 is covered by the 04:00 reading
+    assert params["start_hour"] == "2026-12-13T12:00"  # the hour nearest 11:40, for wind
+    assert params["end_hour"] == "2026-12-14T04:00"  # the hour that covers 03:10, for rain
 
 
 def test_window_on_the_hour_or_in_another_zone_is_sent_in_utc() -> None:
@@ -110,6 +117,19 @@ def test_window_on_the_hour_or_in_another_zone_is_sent_in_utc() -> None:
 
     assert server.last_params["start_hour"] == "2026-12-13T12:00"
     assert server.last_params["end_hour"] == "2026-12-13T15:00"
+
+
+def test_window_start_reaches_back_to_the_nearest_hour_for_wind() -> None:
+    server = FakeServer(recorded_body()[0])
+    request = ForecastRequest(
+        points=(CHICAGO,),
+        start_utc=datetime(2026, 12, 13, 12, 20, tzinfo=UTC),
+        end_utc=datetime(2026, 12, 13, 14, 20, tzinfo=UTC),
+    )
+    OpenMeteoWeatherProvider(server.http_client()).hourly_forecasts(request)
+
+    assert server.last_params["start_hour"] == "2026-12-13T12:00"  # wind at 12:20
+    assert server.last_params["end_hour"] == "2026-12-13T15:00"  # rain at 14:20
 
 
 def test_one_point_reply_is_a_single_object() -> None:

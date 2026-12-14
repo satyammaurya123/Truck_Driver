@@ -3,14 +3,19 @@ import { useEffect, useState, useSyncExternalStore, type RefObject } from 'react
 import { MapController } from '../lib/MapController';
 import type { BaseMapOptions, MapStatus } from '../types';
 
+export interface MapHandle {
+  controller: MapController;
+  status: MapStatus;
+}
+
 /**
- * Shows a map in the container while the component is mounted, and returns its status.
- * `options` is read once, on the first render.
+ * Shows a map in the container while the component is mounted. Returns the controller,
+ * to hand it data, and the map's status. `options` is read once, on the first render.
  */
 export function useMapController(
   containerRef: RefObject<HTMLElement | null>,
   options: BaseMapOptions,
-): MapStatus {
+): MapHandle {
   // One controller per component, kept across renders.
   const [controller] = useState(() => new MapController(options));
 
@@ -26,5 +31,6 @@ export function useMapController(
     };
   }, [controller, containerRef]);
 
-  return useSyncExternalStore(controller.subscribe, controller.getStatus);
+  const status = useSyncExternalStore(controller.subscribe, controller.getStatus);
+  return { controller, status };
 }
