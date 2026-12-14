@@ -2,7 +2,7 @@
 
 A web app that helps a truck driver choose the safest route based on weather, load weight and travel time.
 
-> Status: Phases 1 to 5 of 7 are built; Phase 6 (login) is not built, by the owner's decision. The back end plans 3 truck routes with weather risk, a recommendation and a weather heatmap, and keeps weather forecasts in a 1-hour file cache to stay inside Open-Meteo's free limits; the web app has the trip form, the map with routes, checkpoints and the heatmap with its 0 to 48 hour slider, and the route summaries. Next: deployment (Phase 7).
+> Status: Phases 1 to 5 of 7 are built; Phase 6 (login) is not built, by the owner's decision. The back end plans 3 truck routes with weather risk, a recommendation and a weather heatmap, and keeps weather forecasts in a 1-hour file cache to stay inside Open-Meteo's free limits; the web app has the trip form, the map with routes, checkpoints and the heatmap with its 0 to 48 hour slider, and the route summaries. Phase 7 (hosting on Render's free plan) is in progress: the production code is built (`render.yaml`, gunicorn, gzip, a health check); the deploy is next.
 
 ## Back end setup
 

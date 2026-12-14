@@ -1948,3 +1948,192 @@ Open items:
 - Response compression (gzip) belongs to hosting, Phase 7.
 - The browser checks in Step 5d's list.
 - The cache on the hosted server: speed, several processes, a disk wiped on restart (Step 5e's "Not verified yet").
+
+## Phase 7: Hosting
+
+The brief's deliverables include a "Hosted application". Phase 6 (login) is not built: the brief does not ask for it (the owner's decision, Phase 5).
+
+| Step | What | Who |
+| --- | --- | --- |
+| 7a | Production code: gunicorn, production settings, gzip, a health check that wakes the server, `render.yaml` | Claude |
+| 7b | Deploy: merge into `main`, push, create the Render Blueprint, type in the secrets | The owner, with the steps below |
+| 7c | Check the hosted app: compression, CORS, HTTPS, cache headers, wake-up time, plan time on the free CPU | Claude (with the owner's permission) and the owner (browser) |
+| 7d | The full README, and the Phase 7 summary | Claude |
+
+### The owner's decisions (14 Dec 2026, before any code)
+
+| # | Question | Decision | Why |
+| --- | --- | --- | --- |
+| 1 | Where, and how? | Render, both services on the free plan, described in `render.yaml` (a Blueprint) | No payment method. The whole setup is one file in the repo, which a reviewer can read |
+| 2 | Which WSGI server? (a new back-end package) | gunicorn 27.0.1 | Render's Django guide uses it; Django's docs say `runserver` is not for production |
+| 3 | The free server sleeps; what then? | Wake it when the page opens: a small `GET /api/health`, and a line on screen while it starts | The first search or plan would otherwise fail during the minute the server takes to wake |
+| 4 | Compression | Django's `GZipMiddleware` now | Built in, works on any host; Render's docs do not say whether it compresses API answers |
+
+### What the docs taught us
+
+**Render** (free plan, web services, static sites, Blueprint spec, Python and Node versions, environment variables, monorepos, outbound IPs, health checks, the Django guide):
+
+| Finding | Decision |
+| --- | --- |
+| Free services need no payment method. Without one, going over the free amounts suspends the services, or new builds, for the rest of the month | Nothing here needs a card |
+| A free web service has 0.1 CPU and 512 MB; it "spins down" after 15 minutes without requests, and waking "takes about one minute" | The health check wakes it (decision 3). Only 2 gunicorn workers, for the 512 MB; Step 7c measures their memory |
+| Free web services have an "ephemeral filesystem", lost on every restart, redeploy or spin-down; no persistent disks | The weather cache (Step 5e) starts empty after each sleep. No SQLite on Render either |
+| "Outbound IP ranges are shared across all services in the same region" | Open-Meteo's per-IP limits are shared with strangers; nothing free fixes it. The cache helps |
+| Static sites are free, on a global CDN, "with Brotli compression" | The front end is a static site |
+| Web services list "Brotli compression" with no detail | `GZipMiddleware` (decision 4); Step 7c checks what arrives |
+| Static sites take headers in the Blueprint (`headers`: `path`, `name`, `value`); the docs do not say what `Cache-Control` they send by default | A year-long `Cache-Control` for `/assets/*`, whose file names carry a hash |
+| A web service must listen on 0.0.0.0; the default port is 10000 (`PORT`) | `bind = 0.0.0.0:$PORT`, falling back to 10000 |
+| `RENDER_EXTERNAL_HOSTNAME` is set for every web service, at build and at run time | `ALLOWED_HOSTS` reads it; no host name to type in |
+| `generateValue: true` makes "a base64-encoded 256-bit value": 44 characters | Django's deploy check wants 50 or more (warning W009, tried locally). The owner types a longer key |
+| `PYTHON_VERSION` must be a full version; new services default to 3.14.10 | `PYTHON_VERSION=3.14.10` |
+| Node: `NODE_VERSION` wins over `package.json`; a range with no upper bound "always resolves to the latest release" | `NODE_VERSION=22.23.4`, the version used in development. `package.json` says `>=24` with no bound |
+| With `rootDir`, commands run in that folder, and only changes under it start an automatic deploy | `rootDir: backend` and `rootDir: frontend` |
+| Without a health check path, Render checks that the port accepts a TCP connection | No `healthCheckPath`: the docs do not say what `Host` header Render's own check sends, and Django refuses unknown hosts |
+| While a free service wakes, "Render displays a loading page to connecting browsers"; the docs do not say what a `fetch` gets | The page keeps asking on any failure, for up to 3 minutes |
+
+**Gunicorn** (PyPI, settings, design):
+
+| Finding | Decision |
+| --- | --- |
+| 27.0.1, released 12 Nov 2026; a pure-Python wheel with no required dependencies; "Requires-Python >=3.10"; classifiers stop at 3.13 | Pinned. Python 3.14 is not listed, so Step 7c is its first real run |
+| "Python WSGI HTTP Server for UNIX"; Windows is not a listed platform | It cannot run on the owner's Windows machine. Locally, `runserver` as before |
+| `bind` defaults to `0.0.0.0:$PORT` when `PORT` is set; `workers` defaults to `WEB_CONCURRENCY`, else 1 | Both set in `gunicorn.conf.py`, so they never depend on what Render sets |
+| `timeout` defaults to 30 seconds; a silent worker is "killed and restarted" | 60 seconds, as long as the browser waits for a plan |
+| Access logging is off by default; `%(U)s` is the path "without query string", `%(M)s` the time in milliseconds | Access log on, without query strings, so typed addresses stay out of the logs |
+| `gunicorn.conf.py` "will be read from the same directory where gunicorn is being run" | The file lives in `backend/`, Render's `rootDir` |
+
+**Django and httpx**:
+
+| Finding | Decision |
+| --- | --- |
+| `GZipMiddleware` goes "before any middleware that may change or use the response body"; `CommonMiddleware` sets `Content-Length` | Placed above `CommonMiddleware` |
+| GZip skips answers "less than 200 bytes long", answers with a `Content-Encoding`, and browsers without `gzip` in `Accept-Encoding` | Tested: the health answer stays plain |
+| Against BREACH-style attacks, Django 5.2 adds "up to 100 bytes" of random bytes to each compressed answer | Kept. The answers hold no secrets or cookies anyway |
+| django-cors-headers: `CorsMiddleware` "as high as possible" | It stays first |
+| httpx's docs do not say whether one `Client` may be shared by several threads | Gunicorn's sync workers: one request per process, no threads |
+
+## Step 7a: Production code
+
+### What was built
+
+| File | Job |
+| --- | --- |
+| `backend/requirements/prod.txt` | `base.txt` plus gunicorn 27.0.1 (the only new package) |
+| `backend/gunicorn.conf.py` | Port, 2 sync workers, 60-second timeout, an access log without query strings |
+| `backend/config/settings/base.py` | `GZipMiddleware`, between `SecurityMiddleware` and `CommonMiddleware` |
+| `backend/config/settings/prod.py` | Host names from `RENDER_EXTERNAL_HOSTNAME` and `DJANGO_ALLOWED_HOSTS` (none: fail at startup); `SECURE_SSL_REDIRECT`; 3 deploy-check warnings silenced, each with its reason |
+| `backend/apps/trips/api/views.py`, `urls.py` | `HealthView`: `GET /api/health` answers `{"status": "ok"}` and calls no provider |
+| `render.yaml` (repo root) | The Blueprint: the API (Python, free, `backend/`) and the front end (static, `frontend/`), versions, secrets to type in, the `/assets/*` cache header |
+| `.env.example` | How to make a 50-character secret key; `DJANGO_ALLOWED_HOSTS` is optional on Render |
+| `frontend/src/features/server-status/` (new feature) | `useServerState()`: checks `/api/health` when the page opens, retries every 2 seconds for up to 3 minutes. `ServerStatusMessage`: one live-region line while the server wakes or when it cannot be reached |
+| `frontend/src/app/TripPlannerScreen.tsx` | The server line at the top of the side panel |
+| Tests | Back end: `test_trips_api.py` (4 new: health, gzip on, gzip off, short answers), `core/tests/test_prod_settings.py` (6). Front end: `serverState.test.ts` (8), `healthApi.test.ts` (2), `ServerStatusMessage.test.tsx` (2) |
+
+Tests: back end 10 new (274 in all); front end 12 new (181 in all).
+
+### Code reading order
+
+| # | File | Why this order |
+| --- | --- | --- |
+| 1 | `render.yaml` | Everything Render builds and runs, in one place |
+| 2 | `backend/gunicorn.conf.py` | How the API runs: port, workers, timeout, log |
+| 3 | `backend/config/settings/prod.py` | What production changes, and the three silenced warnings |
+| 4 | `backend/config/settings/base.py`: `MIDDLEWARE` | Where gzip sits, and why there |
+| 5 | `backend/apps/trips/api/views.py`: `HealthView` | The smallest endpoint |
+| 6 | `frontend/src/features/server-status/lib/serverState.ts`, then `hooks/useServerState.ts` | The four states, and the retry rule |
+| 7 | `core/tests/test_prod_settings.py`, the new tests in `test_trips_api.py` | Each rule, tested |
+
+### How a request reaches Django on Render
+
+```
+browser (https://truck-weather-router.onrender.com, from Render's CDN)
+  fetch https://truck-weather-router-api.onrender.com/api/...
+    -> Render's proxy: HTTPS ends here; X-Forwarded-Proto: https
+    -> gunicorn on 0.0.0.0:$PORT, one of 2 sync workers
+       -> Django (config.settings.prod)
+            CorsMiddleware -> SecurityMiddleware (HTTPS redirect) -> GZipMiddleware
+            -> CommonMiddleware -> view
+       <- JSON, gzipped when 200 bytes or more and the browser accepts gzip
+```
+
+### How the page wakes the server
+
+```
+page opens -> TripPlannerScreen -> useServerState()
+  GET /api/health (5 s time limit)
+    answers {"status": "ok"}         -> ready: the line stays empty
+    fails (no answer, time limit, a host page)
+                                      -> waking: "Connecting to the server. After a quiet spell
+                                         the free host takes about a minute to start."
+                                         ask again 2 s later, until 3 minutes after the first try
+    still failing after 3 minutes    -> unreachable: "The server did not answer. Reload the page..."
+```
+
+Meanwhile the driver can type: address searches and the plan go to the same server, which is waking.
+
+### Django's deploy check
+
+`manage.py check --deploy`, run locally with the production settings and made-up values:
+
+| Warning | What it says | What was done |
+| --- | --- | --- |
+| W008 | `SECURE_SSL_REDIRECT` is not on | Turned on. The proxy's `X-Forwarded-Proto` header tells Django the request came over HTTPS |
+| W002 | No `X-Frame-Options` header | Silenced: it guards HTML pages, and the API answers JSON |
+| W003 | No CSRF middleware | Silenced: CSRF attacks ride on cookies, and the API has no cookies or login |
+| W004 | No HSTS | Silenced: HSTS steers later browser visits to HTTPS, and nobody opens the API in a browser. Django warns that careless HSTS is hard to undo |
+| W009 (with a 44-character key) | The secret key is too short | Seen only with Render's generated key, so the key is typed in instead |
+
+With these, the check reports "no issues (3 silenced)". Render's build runs it with `--fail-level WARNING`, so a new warning stops the deploy.
+
+### Design decisions and trade-offs
+
+| Decision | Why | Trade-off |
+| --- | --- | --- |
+| A Blueprint (`render.yaml`) | The setup is code: reviewed, versioned, repeatable | Secrets are still typed into the dashboard once |
+| 2 sync workers, no threads | httpx's docs say nothing about sharing a client across threads; one request per process is always safe. A second worker answers searches during a plan | Only 2 requests at once. Each worker is a full Django process in 512 MB |
+| Timeout 60 s | The browser waits 60 s for a plan | A stuck request holds a worker for up to a minute |
+| No migrations, no database on Render | No endpoint touches the database: pytest blocks database access, and every API test passes | Login (Phase 6) would need a real database |
+| No `healthCheckPath` | Render's own check might send a `Host` that Django refuses | Render only checks that the port is open |
+| The page retries the health check for 3 minutes, by time, not by count | During the wake, a try may fail at once (a host page) or only after 5 s | Up to 3 minutes of quiet background requests |
+| The server line says nothing while all is well | A quick answer shows no flash | A 5-second pause before "Connecting..." when the first try hangs |
+| The secret key is typed in, not generated | Render's 44 characters fail Django's check | One manual step |
+| `/assets/*` kept for a year by browsers | Vite names each file by its content's hash | `index.html` follows Render's default caching (checked in 7c) |
+| Node 22.23.4 on Render | The version the build and tests use in development | Updated by hand |
+| `oregon` region | Render's default; the trips are in the US | Farther from the owner, nearer most US users |
+
+### Values typed into Render (Step 7b)
+
+| Service | Key | Value |
+| --- | --- | --- |
+| API | `DJANGO_SECRET_KEY` | Made once with `python -c "import secrets; print(secrets.token_urlsafe(50))"` (67 characters); never saved in the repo |
+| API | `HERE_API_KEY` | The HERE key from `backend/.env` |
+| API | `CORS_ALLOWED_ORIGINS` | `https://truck-weather-router.onrender.com` |
+| Front end | `VITE_API_BASE_URL` | `https://truck-weather-router-api.onrender.com` |
+
+If Render adds a suffix to either name (when the name is taken), these two addresses change to match, and the front end is built again.
+
+### How to run and verify
+
+From `backend/`: `ruff check .`, `ruff format --check .`, `mypy`, `pytest` (expect 274 passed).
+
+From `frontend/`: `npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test` (expect 181 passed), `npm run build` (our code: 312.60 kB, 97.21 kB with gzip).
+
+The build's deploy check, with made-up values (from `backend/`, Git Bash):
+
+```
+DJANGO_SETTINGS_MODULE=config.settings.prod DJANGO_SECRET_KEY=$(python -c "import secrets; print(secrets.token_urlsafe(50))") CORS_ALLOWED_ORIGINS=https://truck-weather-router.onrender.com RENDER_EXTERNAL_HOSTNAME=truck-weather-router-api.onrender.com python manage.py check --deploy --fail-level WARNING
+```
+
+Expect "System check identified no issues (3 silenced)."
+
+In the browser: stop the back end, start the front end (`npm run dev`). Within a few seconds the side panel says "Connecting to the server...". Start the back end: within about 2 seconds the line goes empty.
+
+### Not verified yet
+
+- **Nothing has run on Render yet** (Step 7b). Gunicorn cannot run on Windows, so `gunicorn.conf.py` and gunicorn on Python 3.14 run for the first time there.
+- `render.yaml` was not checked by a YAML parser (none is installed here); Render checks it when the Blueprint is created.
+- What a `fetch` gets while the free server wakes, and how long the wake takes.
+- Whether Render redirects plain HTTP to HTTPS before Django, and whether it sends `X-Forwarded-Proto` (the HTTPS redirect depends on it).
+- Whether Render's proxy compresses answers itself, or passes Django's gzip through.
+- Plan time on 0.1 CPU, memory use of 2 workers, and the weather cache on the instance's disk.
+- The browser line was checked by tests and by reading; the browser check above was not run by Claude (no browser here).

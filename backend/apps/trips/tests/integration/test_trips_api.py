@@ -1,5 +1,7 @@
 """The trips API over HTTP, with the planner and geocoder built on fakes."""
 
+import gzip
+import json
 from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
@@ -18,6 +20,7 @@ from core.errors import ProviderUnavailableError
 
 PLAN_URL = "/api/trips/plan"
 GEOCODE_URL = "/api/geocode"
+HEALTH_URL = "/api/health"
 ORIGIN = GeoPoint(40.0, -100.0)
 DESTINATION = GeoPoint(40.0, -99.0)
 ROUTE = route_through([ORIGIN, GeoPoint(40.0, -99.5), DESTINATION], [1800, 1800])
@@ -249,3 +252,43 @@ def test_geocode_needs_at_least_two_characters(
 
     assert response.status_code == 400
     assert error_of(response)["field"] == "q"
+
+
+def test_health_answers_without_calling_any_provider(monkeypatch: pytest.MonkeyPatch) -> None:
+    def no_provider() -> None:
+        raise AssertionError("the health check must not build a provider")
+
+    monkeypatch.setattr(views, "build_trip_planner", no_provider)
+    monkeypatch.setattr(views, "build_geocoder", no_provider)
+
+    response = APIClient().get(HEALTH_URL)
+
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+
+
+@pytest.mark.usefixtures("use_planner")
+def test_answers_are_gzipped_for_browsers_that_accept_it() -> None:
+    response = APIClient().post(PLAN_URL, VALID_BODY, format="json", HTTP_ACCEPT_ENCODING="gzip")
+
+    assert response.status_code == 200
+    assert response["Content-Encoding"] == "gzip"
+    # Caches must keep the plain and the gzipped answer apart.
+    assert "Accept-Encoding" in response["Vary"]
+    plan = json.loads(gzip.decompress(response.content))
+    assert plan["recommended_route_id"] == "route-a"
+
+
+@pytest.mark.usefixtures("use_planner")
+def test_answers_stay_plain_for_clients_without_gzip() -> None:
+    response = post_plan(VALID_BODY)
+
+    assert not response.has_header("Content-Encoding")
+    assert response.json()["recommended_route_id"] == "route-a"
+
+
+def test_short_answers_are_not_gzipped() -> None:
+    # Django leaves answers under 200 bytes alone: gzip would make them longer.
+    response = APIClient().get(HEALTH_URL, HTTP_ACCEPT_ENCODING="gzip")
+
+    assert not response.has_header("Content-Encoding")

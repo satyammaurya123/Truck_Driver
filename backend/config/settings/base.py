@@ -31,6 +31,11 @@ MIDDLEWARE = [
     # First, so it also adds CORS headers to responses that later middleware returns early.
     "corsheaders.middleware.CorsMiddleware",
     "django.middleware.security.SecurityMiddleware",
+    # Compresses answers for browsers that accept gzip: a 10-mile plan is 167 KB of JSON,
+    # 34 KB gzipped. Above CommonMiddleware, which sets Content-Length, so it compresses
+    # last. Django adds random bytes to each compressed answer against BREACH attacks;
+    # the answers hold no secrets or cookies anyway.
+    "django.middleware.gzip.GZipMiddleware",
     "django.middleware.common.CommonMiddleware",
 ]
 

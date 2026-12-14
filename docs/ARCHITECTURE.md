@@ -24,8 +24,11 @@ Imports only point right. `test_architecture.py` fails the build if the domain i
 | --- | --- |
 | `POST /api/trips/plan` | Routes, checkpoints with ETA, weather and risk, a recommendation, and the heatmap (risk per corridor cell for hours 0 to 48 after departure) |
 | `GET /api/geocode?q=` | Up to 5 US places for the address fields: label, position and time zone |
+| `GET /api/health` | `{"status": "ok"}` as soon as the server runs; calls no provider. The front end calls it when the page opens, to wake the sleeping free server (Step 7a) |
 
 Every error has one shape: `{"error": {"code", "message", "field"}}`. Request, response and error codes: see Step 3c in `WALKTHROUGH.md`.
+
+Answers are gzipped for browsers that accept it (Django's `GZipMiddleware`, Step 7a). A 10-mile plan is 167 KB of JSON, 34 KB gzipped.
 
 CORS (`django-cors-headers`): only the origins in `CORS_ALLOWED_ORIGINS` may read answers, only under `/api/`, only `GET` and `POST` with `accept` and `content-type` headers. See Step 4a.
 
@@ -124,6 +127,12 @@ frontend/src/
 │  │  ├─ components/        HeatmapControls
 │  │  ├─ hooks/             useHeatmapHour (one hour per heatmap), useHourValue (for the slider)
 │  │  └─ lib/               HeatmapHour (class: the hour outside React state), hourLabel, tests
+│  ├─ server-status/        wakes the back end when the page opens, and says so while it starts
+│  │  ├─ index.ts           public API: ServerStatusMessage, useServerState, ServerState (type)
+│  │  ├─ components/        ServerStatusMessage (one live-region line)
+│  │  ├─ hooks/             useServerState (health check, retried for up to 3 minutes)
+│  │  ├─ lib/               healthApi, serverState (state, retry rule, text), tests
+│  │  └─ config.ts          health check timing
 │  └─ trip-planner/         the trip form, the plan and the route summaries
 │     ├─ index.ts           public API: TripForm, PlanStatus, RouteSummaries, useTripPlan,
 │     │                     useRouteSelection, describeCheckpoint, formatTimeIn, RISK_LABELS,
@@ -157,7 +166,7 @@ Packages added in Phase 4: `@tanstack/react-query` (server data: cache, cancel, 
 Rules:
 
 - A feature exposes only what `index.ts` exports. Other code imports `@/features/route-map`, never its inner files.
-- Features depend one way: `route-map` and `heatmap` import the plan's types and text formats from `@/features/trip-planner`; `trip-planner` imports neither. `route-map` and `heatmap` never import each other: the map reads the hour through its own `HourSource` type. The screen (`app/`) joins them.
+- Features depend one way: `route-map` and `heatmap` import the plan's types and text formats from `@/features/trip-planner`; `trip-planner` imports neither. `route-map` and `heatmap` never import each other: the map reads the hour through its own `HourSource` type. `server-status` imports no feature, only `@/shared/api`. The screen (`app/`) joins them.
 - Components render. State lives in hooks. Imperative objects, such as the MapLibre map, live in classes.
 
 ### Map flow
@@ -195,3 +204,25 @@ CheckpointRisk list for one route
 RouteRiskSummary list for all routes
    -> RouteRanker.recommend()         -> Recommendation (route id or none, reason)
 ```
+
+## Hosting
+
+Both services are on Render's free plan, described in `render.yaml` at the repo root (a Render Blueprint). See Phase 7 in `WALKTHROUGH.md`.
+
+```
+browser --HTTPS--> Render CDN: static site "truck-weather-router"   (frontend/dist, Brotli)
+   |                 /assets/*  Cache-Control: public, max-age=31536000, immutable
+   +--HTTPS (fetch, CORS)--> Render proxy --HTTP--> web service "truck-weather-router-api"
+                                                     gunicorn (2 sync workers, 60 s timeout)
+                                                     -> Django, config.settings.prod
+                                                     -> HERE, Open-Meteo
+```
+
+| Piece | Where | Note |
+| --- | --- | --- |
+| WSGI server | `backend/gunicorn.conf.py`, `requirements/prod.txt` | gunicorn 27.0.1, Unix only; locally `runserver` |
+| Production settings | `config/settings/prod.py` | `DEBUG` off; host names from `RENDER_EXTERNAL_HOSTNAME` and `DJANGO_ALLOWED_HOSTS`; HTTPS redirect; 3 deploy-check warnings silenced, each with its reason |
+| Secrets | Render dashboard (`sync: false`) | `DJANGO_SECRET_KEY`, `HERE_API_KEY`, `CORS_ALLOWED_ORIGINS`, `VITE_API_BASE_URL` |
+| Build check | `manage.py check --deploy --fail-level WARNING` | Any new deploy warning fails the build |
+| Database | none on Render | No endpoint uses it, so no migrations run |
+| Weather cache | `backend/.cache/weather` on the instance's disk | Wiped on every restart and sleep |
