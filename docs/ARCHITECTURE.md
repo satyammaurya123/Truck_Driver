@@ -24,13 +24,110 @@ Imports only point right. `test_architecture.py` fails the build if the domain i
 | --- | --- |
 | `POST /api/trips/plan` | Routes, checkpoints with ETA, weather and risk, a recommendation, and the heatmap (risk per corridor cell for hours 0 to 48 after departure) |
 | `GET /api/geocode?q=` | Up to 5 US places for the address fields: label, position and time zone |
-| `GET /api/health` | `{"status": "ok"}` as soon as the server runs; calls no provider. The front end calls it when the page opens, to wake the sleeping free server (Step 7a) |
+| `GET /api/health` | `{"status": "ok"}` as soon as the server runs; calls no provider. The front end calls it when the page opens, to wake the sleeping free server |
 
-Every error has one shape: `{"error": {"code", "message", "field"}}`. Request, response and error codes: see Step 3c in `WALKTHROUGH.md`.
+Answers are gzipped for browsers that accept it (Django's `GZipMiddleware`). A 10-mile plan is 167 KB of JSON, 34 KB gzipped.
 
-Answers are gzipped for browsers that accept it (Django's `GZipMiddleware`, Step 7a). A 10-mile plan is 167 KB of JSON, 34 KB gzipped.
+CORS (`django-cors-headers`): only the origins in `CORS_ALLOWED_ORIGINS` may read answers, only under `/api/`, only `GET` and `POST` with `accept` and `content-type` headers.
 
-CORS (`django-cors-headers`): only the origins in `CORS_ALLOWED_ORIGINS` may read answers, only under `/api/`, only `GET` and `POST` with `accept` and `content-type` headers. See Step 4a.
+### Plan request
+
+`POST /api/trips/plan`
+
+```json
+{
+  "origin": {"lat": 41.8781, "lng": -87.6298, "label": "Chicago, IL"},
+  "destination": {"lat": 39.7392, "lng": -104.9903, "label": "Denver, CO"},
+  "departure_local": "2026-12-13T06:00",
+  "load_weight_lb": 34000,
+  "sample_interval_miles": 25
+}
+```
+
+| Field | Rule |
+| --- | --- |
+| `origin`, `destination` | `lat` -90 to 90, `lng` -180 to 180. `label` is optional |
+| `departure_local` | Local time at the origin, `YYYY-MM-DDTHH:MM`, no time zone. From 15 minutes ago to 7 days ahead |
+| `load_weight_lb` | 1 to 60,000 |
+| `sample_interval_miles` | 10, 25 or 50. Default 25 |
+
+### Plan answer (shortened)
+
+```json
+{
+  "time_zone": "America/Chicago",
+  "departure_utc": "2026-12-13T12:00:00Z",
+  "routes": [
+    {
+      "id": "route-a",
+      "label": "Route A",
+      "distance_miles": 1004.7,
+      "duration_seconds": 52724,
+      "departure_utc": "2026-12-13T12:00:00Z",
+      "arrival_utc": "2026-12-14T02:38:44Z",
+      "miles_by_level": {"low": 1004.7, "moderate": 0.0, "high": 0.0, "severe": 0.0, "no_travel": 0.0, "unknown": 0.0},
+      "average_risk": 1.0,
+      "has_no_travel": false,
+      "warnings": [],
+      "geometry": [[-87.6298, 41.8781], "... [lng, lat] pairs"],
+      "checkpoints": [
+        {
+          "mile": 525.0, "lat": 40.82181, "lng": -96.82487,
+          "eta_utc": "2026-12-13T20:04:04Z",
+          "risk_level": "low", "deciding_factor": "wind", "missing_factors": [],
+          "weather": {"wind_mph": 14.4, "wind_gust_mph": 20.8, "rain_in_per_hr": 0.0, "snow_in_per_hr": 0.0}
+        }
+      ]
+    }
+  ],
+  "recommended_route_id": "route-a",
+  "recommendation_reason": "Risk is tied; Route A is the fastest (14 h 39 min vs 16 h 55 min on Route B).",
+  "ranked_route_ids": ["route-a", "route-b", "route-c"],
+  "notes": [],
+  "heatmap": {
+    "start_utc": "2026-12-13T12:00:00Z",
+    "hour_count": 49,
+    "cell_size_deg": 0.5,
+    "levels": ["low", "moderate", "high", "severe", "no_travel", "unknown"],
+    "cells": [
+      {"lat": 39.25, "lng": -104.25, "hours": [0, 0, 0, "... 49 numbers", 1, 1, 1]}
+    ]
+  }
+}
+```
+
+- Times are UTC. The front end shows them with their time zone.
+- `weather` is `null` when the forecast has no data for that hour; the checkpoint is then `unknown`.
+- `recommended_route_id` is `null` when every route has a No Travel checkpoint. The reason then suggests a later departure.
+- `notes` says why there are fewer than 3 routes, or why there is no heatmap.
+- `heatmap.cells[].hours[N]` is the risk at departure + N hours, as a position in `levels`. `lat` and `lng` are the cell's center; the square reaches `cell_size_deg / 2` to each side. `heatmap` is `null` when the corridor needs too many cells.
+
+### Address search
+
+`GET /api/geocode?q=Denv` (`q`: 2 to 100 characters) gives up to 5 US places:
+
+```json
+{"places": [{"label": "Denver, CO, United States", "lat": 39.74001, "lng": -104.99202, "time_zone": "America/Denver"}]}
+```
+
+### Errors
+
+Every error has one shape:
+
+```json
+{"error": {"code": "invalid_input", "message": "Ensure this value is less than or equal to 60000.", "field": "load_weight_lb"}}
+```
+
+| HTTP | `code` | When |
+| --- | --- | --- |
+| 400 | `invalid_input` | Bad field (`field` names it, such as `origin.lat`), same origin and destination, departure out of range, a time skipped by daylight saving |
+| 400 | `parse_error` | The body is not valid JSON |
+| 405 | `method_not_allowed` | Wrong HTTP method |
+| 422 | `route_not_found` | HERE has no truck route between the places |
+| 502 | `provider_unavailable`, `provider_rejected_request`, `provider_bad_response` | HERE or Open-Meteo failed |
+| 503 | `provider_rate_limited` | A provider is busy, even after retries |
+| 504 | `provider_timeout` | A provider did not answer in time, even after retries |
+| 500 | `internal_error` | A bug. Logged with its traceback; the user sees a short message |
 
 ## Services
 
@@ -98,11 +195,11 @@ Every adapter calls `core.http_client.HttpClient`, which owns timeouts, retries 
 | Open-Meteo | Asked only for the cells the cache does not hold |
 | Errors | A cache error is logged and the weather is asked again; it never fails a plan |
 
-The decisions and measurements are in Step 5e of `WALKTHROUGH.md`.
+Why these values: `DECISIONS.md`, section 11.
 
 ## Front end
 
-> **DESIGN: placeholder only. The owner designs the final UI.** Style files hold layout only and start with `PLACEHOLDER STYLE`.
+> **DESIGN: placeholder only.** The final visual design is not applied yet. Style files hold layout only and start with `PLACEHOLDER STYLE`.
 
 ```
 frontend/src/
@@ -141,15 +238,16 @@ frontend/src/
 │     │                     RouteSummaries, RouteCard, CheckpointTable
 │     ├─ hooks/             useTripForm, useTripPlan, useRouteSelection, usePlaceSearch,
 │     │                     useCombobox, useDebouncedValue
-│     ├─ lib/               tripForm (checks), localTime, format (text for numbers and times),
-│     │                     routeOrder, comboboxState, schemas (Zod), tripApi, fixtures, tests
+│     ├─ lib/               tripForm (checks), localTime, format (text for numbers and times;
+│     │                     ETAs and arrivals on the local clock), routeOrder, comboboxState,
+│     │                     schemas (Zod), tripApi, fixtures, tests
 │     ├─ config.ts          sample intervals, limits mirrored from the back end, search timing
 │     └─ types.ts           TripPlan, PlannedRoute, Place, TripRequest (from the schemas)
 └─ shared/
    └─ api/                  ApiClient (class), ApiError, config (API_BASE_URL), index (apiClient)
 ```
 
-Login is not built: the brief does not ask for it (the owner's decision, Phase 5).
+Login is not built: the brief does not ask for it.
 
 ### API call flow
 
@@ -161,7 +259,7 @@ component -> TanStack Query (cache, cancel, retry once on network failure)
   <- typed data or ApiError
 ```
 
-Packages added in Phase 4: `@tanstack/react-query` (server data: cache, cancel, retry), `zod` through its small build `zod/mini` (answer checks), and `@types/geojson` (types only; MapLibre already installed it, Step 4c).
+Packages beyond React and MapLibre: `@tanstack/react-query` (server data: cache, cancel, retry), `zod` through its small build `zod/mini` (answer checks), `@photostructure/tz-lookup` (the time zone at a checkpoint, found offline, so ETAs show the local clock; 31 KB gzipped), and `@types/geojson` (types only; MapLibre already installs it). Why each: `DECISIONS.md`, sections 14 to 16.
 
 Rules:
 
@@ -207,7 +305,7 @@ RouteRiskSummary list for all routes
 
 ## Hosting
 
-The API is on Render's free plan, described in `render.yaml` at the repo root (a Render Blueprint). The web app is on Firebase Hosting's free (Spark) plan, configured in `frontend/firebase.json`. See Phase 7 in `WALKTHROUGH.md`.
+The API is on Render's free plan, described in `render.yaml` at the repo root (a Render Blueprint). The web app is on Firebase Hosting's free (Spark) plan, configured in `frontend/firebase.json`. Why: `DECISIONS.md`, section 17.
 
 ```
 browser --HTTPS--> Firebase Hosting CDN: https://truck-driver-1f209.web.app   (frontend/dist, Brotli)
@@ -228,3 +326,33 @@ browser --HTTPS--> Firebase Hosting CDN: https://truck-driver-1f209.web.app   (f
 | Build check | `manage.py check --deploy --fail-level WARNING` | Any new deploy warning fails the build |
 | Database | none on Render | No endpoint uses it, so no migrations run |
 | Weather cache | `backend/.cache/weather` on the instance's disk | Wiped on every restart and sleep |
+
+## Tests
+
+No test calls the network, and pytest-django blocks database access.
+
+| Where | What |
+| --- | --- |
+| `backend/apps/trips/tests/unit/` | Domain rules, the sampler, the planner and the route finder, with fake providers (`fakes.py`, `builders.py`). `test_architecture.py` keeps the domain free of Django |
+| `backend/apps/trips/tests/integration/` | The HERE and Open-Meteo adapters against recorded answers (`fixtures/`, keys removed), and the API through DRF's test client |
+| `backend/core/tests/` | The HTTP client's timeouts and retries, CORS, production settings |
+| `frontend/src/**/*.test.ts(x)` | Vitest in Node: pure logic, the map classes against a fake map, components rendered to HTML with `react-dom/server` |
+
+### Re-making the front end's plan fixture
+
+`frontend/src/features/trip-planner/lib/fixtures/tripPlan.json` is a real answer from the back end's serializer, made with fake providers, so the front end's schema test checks the shape the back end really sends. Make it again when the serializer changes. From `backend/` with the virtual environment active, run `python manage.py shell` and paste:
+
+```python
+import json
+from django.test.utils import setup_test_environment
+setup_test_environment()  # allows the "testserver" host, as pytest does
+from rest_framework.test import APIClient
+from apps.trips.api import views
+from apps.trips.tests.integration.test_trips_api import PLAN_URL, VALID_BODY, fake_planner
+views.build_trip_planner = fake_planner
+answer = APIClient().post(PLAN_URL, VALID_BODY, format="json").json()
+with open("../frontend/src/features/trip-planner/lib/fixtures/tripPlan.json", "w") as file:
+    json.dump(answer, file, indent=2)
+```
+
+Then, from `frontend/`: `npx prettier --write src/features/trip-planner/lib/fixtures`.

@@ -18,7 +18,7 @@ DEFAULT_SAMPLE_INTERVAL_MILES = 25
 MIN_LOAD_WEIGHT_LB = 1
 MAX_LOAD_WEIGHT_LB = 60_000
 # Points closer than this to the line are dropped for drawing. On the recorded
-# Chicago-Denver route it cuts 7,609 points to 961 (Step 3a).
+# Chicago-Denver route it cuts 7,609 points to 961.
 DISPLAY_TOLERANCE_MILES = 0.01
 # What <input type="datetime-local"> sends, with or without seconds.
 LOCAL_TIME_FORMATS = ("%Y-%m-%dT%H:%M", "%Y-%m-%dT%H:%M:%S")

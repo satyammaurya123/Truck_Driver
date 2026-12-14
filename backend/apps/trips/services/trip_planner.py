@@ -206,7 +206,7 @@ class TripPlanner:
         if grid is None:
             return None
         moments = heatmap_moments(departure_utc)
-        # Each hour reads the forecast as a checkpoint does (the hour rule, Step 2b).
+        # Each hour reads the forecast as a checkpoint does (PointForecast.reading_at).
         cells = tuple(
             HeatmapCell(
                 center=center,

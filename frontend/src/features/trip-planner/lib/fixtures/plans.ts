@@ -3,8 +3,9 @@ import type { PlannedCheckpoint, PlannedRoute, TripPlan } from '../../types';
 import recordedPlan from './tripPlan.json';
 
 /**
- * Plans for tests. The recorded plan comes from the back end's real serializer (see
- * WALKTHROUGH 4a); the three-route plan is built from it, so its shape stays real.
+ * Plans for tests. The recorded plan comes from the back end's real serializer (how to make
+ * it again: docs/ARCHITECTURE.md, "Tests"); the three-route plan is built from it, so its
+ * shape stays real.
  */
 
 export function oneRoutePlan(): TripPlan {

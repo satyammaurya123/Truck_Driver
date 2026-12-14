@@ -58,9 +58,9 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 CACHES = {
     # Django requires a default cache. Nothing uses it; this is Django's own default.
     "default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"},
-    # Weather forecasts, kept 1 hour to stay inside Open-Meteo's free call limits (the
-    # owner's decision, 13 Dec 2026; see apps/trips/providers/cached_weather.py). Files,
-    # so every server process shares them and no database table is needed.
+    # Weather forecasts, kept 1 hour to stay inside Open-Meteo's free call limits (see
+    # apps/trips/providers/cached_weather.py). Files, so every server process shares them
+    # and no database table is needed.
     "weather": {
         "BACKEND": "django.core.cache.backends.filebased.FileBasedCache",
         "LOCATION": str(BASE_DIR / ".cache" / "weather"),

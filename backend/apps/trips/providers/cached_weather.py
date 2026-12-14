@@ -3,7 +3,7 @@
 The free Open-Meteo API allows 600 calls a minute and 10,000 a day, and each location
 counts as one call. A plan with checkpoints every 10 miles asks for about 425 locations.
 
-The owner's rules (13 Dec 2026):
+Rules:
 - Key: latitude and longitude rounded to 0.1 degree (about 7 miles). Nearby points, and
   the stretches the routes share, use one entry.
 - Value: the point's whole hourly forecast for a fixed window, so every ETA and every

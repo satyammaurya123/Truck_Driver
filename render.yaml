@@ -2,7 +2,7 @@
 # The React front end is hosted on Firebase Hosting, not here.
 # Spec: https://render.com/docs/blueprint-spec
 # Values marked `sync: false` are typed into Render's dashboard once, when the Blueprint
-# is created; they never live in the repo. WALKTHROUGH.md, Phase 7, lists them.
+# is created; they never live in the repo. README.md, "Deploy", lists them.
 services:
   # The Django API. Free instance: 0.1 CPU, 512 MB, sleeps after 15 minutes without
   # requests, and its disk is wiped on every restart (the weather cache starts empty).

@@ -14,7 +14,7 @@ CELL_SIZES_DEG = (0.25, 0.5, 1.0)
 # A cell is in the corridor when its center is this close to any route.
 CORRIDOR_HALF_WIDTH_MILES = 25.0
 # Each cell is one weather forecast, and Open-Meteo counts every location as at least
-# one call: 600 a minute on the free plan, shared with the checkpoints (Step 5a).
+# one call: 600 a minute on the free plan, shared with the checkpoints.
 MAX_HEATMAP_CELLS = 250
 # Routes are simplified before measuring, which is much faster. The simplified line
 # stays within this distance of the real one, so the corridor's edge moves at most this.
