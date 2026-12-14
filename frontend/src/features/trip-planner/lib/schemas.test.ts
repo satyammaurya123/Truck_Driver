@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-// Made by the back end's real view and serializers, with fake providers (see WALKTHROUGH 4a).
+// Made by the back end's real view and serializers, with fake providers
+// (docs/ARCHITECTURE.md, "Tests").
 import recordedPlan from './fixtures/tripPlan.json';
 import { placeSearchSchema, tripPlanSchema } from './schemas';
 

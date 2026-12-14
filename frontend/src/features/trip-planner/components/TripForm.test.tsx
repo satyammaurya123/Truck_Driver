@@ -7,7 +7,7 @@ import { ApiError } from '@/shared/api';
 import { TripForm } from './TripForm';
 
 // Rendered to HTML text in Node: enough to check structure and accessibility attributes
-// without a browser. Typing and clicking are checked by hand (see WALKTHROUGH 4b).
+// without a browser. Typing and clicking are checked by hand in the browser.
 function render(isPlanning: boolean, planError: Error | null): string {
   return renderToStaticMarkup(
     <QueryClientProvider client={new QueryClient()}>

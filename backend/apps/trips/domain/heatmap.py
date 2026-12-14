@@ -6,7 +6,8 @@ from datetime import datetime, timedelta
 from .entities import GeoPoint
 from .enums import RiskLevel
 
-# The slider runs from hour 0 (the departure, the owner's choice) to this hour.
+# The slider runs from hour 0 to this hour. Hour 0 is the departure, not "now": a departure
+# can be days ahead, and "now to now + 48 h" could miss the whole trip.
 HEATMAP_LAST_HOUR = 48
 HEATMAP_HOUR_COUNT = HEATMAP_LAST_HOUR + 1
 
