@@ -74,6 +74,35 @@ describe('tripPlanSchema', () => {
 
     expect(tripPlanSchema.safeParse(plan).success).toBe(false);
   });
+
+  it('accepts the heatmap: level numbers for 49 hours from departure', () => {
+    const heatmap = tripPlanSchema.parse(recorded()).heatmap;
+
+    expect(heatmap?.start_utc).toBe('2026-12-13T12:00:00Z');
+    expect(heatmap?.hour_count).toBe(49);
+    expect(heatmap?.levels).toEqual(['low', 'moderate', 'high', 'severe', 'no_travel', 'unknown']);
+    expect(heatmap?.cells[0]?.hours).toHaveLength(49);
+  });
+
+  it('accepts a plan without a heatmap (trip too long)', () => {
+    const plan = { ...recorded(), heatmap: null };
+
+    expect(tripPlanSchema.safeParse(plan).success).toBe(true);
+  });
+
+  it('refuses a heatmap hour that is not a whole number', () => {
+    const plan = recorded();
+    plan.heatmap.cells[0]?.hours.splice(0, 1, 0.5);
+
+    expect(tripPlanSchema.safeParse(plan).success).toBe(false);
+  });
+
+  it('refuses a heatmap level the app does not know', () => {
+    const plan = recorded();
+    plan.heatmap.levels.splice(0, 1, 'extreme');
+
+    expect(tripPlanSchema.safeParse(plan).success).toBe(false);
+  });
 });
 
 describe('placeSearchSchema', () => {

@@ -7,6 +7,8 @@ import type { placeSearchSchema, RISK_FACTORS, RISK_LEVELS, tripPlanSchema } fro
 export type TripPlan = z.infer<typeof tripPlanSchema>;
 export type PlannedRoute = TripPlan['routes'][number];
 export type PlannedCheckpoint = PlannedRoute['checkpoints'][number];
+export type Heatmap = NonNullable<TripPlan['heatmap']>;
+export type HeatmapCell = Heatmap['cells'][number];
 export type RiskLevel = (typeof RISK_LEVELS)[number];
 export type RiskFactor = (typeof RISK_FACTORS)[number];
 export type Place = z.infer<typeof placeSearchSchema>['places'][number];

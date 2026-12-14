@@ -5,14 +5,17 @@ import { RISK_LABELS, RISK_LEVELS } from '@/features/trip-planner';
 import { RISK_COLORS } from '../palette';
 import styles from './RiskLegend.module.css';
 
-/** What each dot color means. The swatch is decoration; the level is in words beside it. */
+/**
+ * What each color means, for the dots and the heatmap's squares alike. The swatch is
+ * decoration; the level is in words beside it.
+ */
 export function RiskLegend() {
   const titleId = useId();
 
   return (
     <div className={styles.legend}>
       <p id={titleId} className={styles.title}>
-        Checkpoint risk
+        Risk level
       </p>
       <ul className={styles.items} aria-labelledby={titleId}>
         {RISK_LEVELS.map((level) => (

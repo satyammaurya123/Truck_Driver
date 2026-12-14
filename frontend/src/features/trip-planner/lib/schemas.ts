@@ -54,6 +54,22 @@ const routeSchema = z.object({
   checkpoints: z.array(checkpointSchema),
 });
 
+/** One square cell of the corridor: its center, and one level index per hour. */
+const heatmapCellSchema = z.object({
+  lat: z.number(),
+  lng: z.number(),
+  hours: z.array(z.int()), // index into the heatmap's levels; hour 0 first
+});
+
+/** Risk along the trip corridor, for each hour from departure (hour 0) to hour 48. */
+const heatmapSchema = z.object({
+  start_utc: utcTimeSchema, // hour 0: the departure
+  hour_count: z.int(), // 49
+  cell_size_deg: z.number(), // 0.25, 0.5 or 1.0
+  levels: z.array(riskLevelSchema), // the back end's order; hours point into it
+  cells: z.array(heatmapCellSchema),
+});
+
 /** POST /api/trips/plan */
 export const tripPlanSchema = z.object({
   time_zone: z.string(), // the origin's IANA zone, such as America/Chicago
@@ -62,6 +78,7 @@ export const tripPlanSchema = z.object({
   recommended_route_id: z.nullable(z.string()), // null when every route has No Travel
   recommendation_reason: z.string(),
   ranked_route_ids: z.array(z.string()),
+  heatmap: z.nullable(heatmapSchema), // null when the trip is too long for it
   notes: z.array(z.string()),
 });
 

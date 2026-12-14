@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from zoneinfo import ZoneInfo
 
+from apps.trips.domain.corridor import MAX_HEATMAP_CELLS, CorridorGrid, corridor_grid
 from apps.trips.domain.entities import (
     Checkpoint,
     CheckpointRisk,
@@ -17,6 +18,7 @@ from apps.trips.domain.entities import (
     WeatherReading,
 )
 from apps.trips.domain.geo import distance_miles
+from apps.trips.domain.heatmap import HEATMAP_LAST_HOUR, Heatmap, HeatmapCell, heatmap_moments
 from apps.trips.domain.local_time import NonexistentLocalTimeError, local_to_utc
 from apps.trips.domain.ranking import RouteRanker
 from apps.trips.domain.risk_evaluator import RiskEvaluator
@@ -36,6 +38,7 @@ PAST_DEPARTURE_GRACE = timedelta(minutes=15)
 # Closer than this, origin and destination are the same place.
 SAME_PLACE_MILES = 0.5
 ROUTE_LETTERS = "ABC"
+TOO_LONG_FOR_HEATMAP = "The trip is too long for the weather heatmap, so it is not shown."
 NO_WEATHER = WeatherReading(
     wind_mph=None, wind_gust_mph=None, rain_in_per_hr=None, snow_in_per_hr=None
 )
@@ -70,6 +73,7 @@ class TripPlan:
     departure_utc: datetime
     routes: tuple[PlannedRoute, ...]
     recommendation: Recommendation
+    heatmap: Heatmap | None  # None when the corridor needs too many cells
     notes: tuple[str, ...]
 
 
@@ -81,7 +85,8 @@ class TripPlanner:
     """Turns a trip request into routes with checkpoint risk and a recommendation.
 
     Provider calls for one plan: 1 time zone lookup, 1 to 3 routing requests, and
-    one weather request per 50 checkpoints.
+    one weather request for checkpoints and heatmap cells together. (In production a
+    cache answers what it can; Open-Meteo gets the rest, 50 points per HTTP request.)
     """
 
     def __init__(
@@ -94,6 +99,7 @@ class TripPlanner:
         evaluator: RiskEvaluator | None = None,
         ranker: RouteRanker | None = None,
         clock: Callable[[], datetime] = _utc_now,
+        max_heatmap_cells: int = MAX_HEATMAP_CELLS,
     ) -> None:
         self._geocoding = geocoding
         self._weather = weather
@@ -102,6 +108,7 @@ class TripPlanner:
         self._evaluator = evaluator or RiskEvaluator()
         self._ranker = ranker or RouteRanker()
         self._clock = clock
+        self._max_heatmap_cells = max_heatmap_cells
 
     def plan(self, request: TripRequest) -> TripPlan:
         _check_places_differ(request.origin, request.destination)
@@ -116,7 +123,14 @@ class TripPlanner:
         checkpoints_by_route = [
             sample_route(route, request.sample_interval_miles) for route in options.routes
         ]
-        forecasts = self._forecasts([c for route in checkpoints_by_route for c in route])
+        grid = corridor_grid(
+            [route.geometry for route in options.routes], max_cells=self._max_heatmap_cells
+        )
+        forecasts = self._forecasts(
+            [c for route in checkpoints_by_route for c in route],
+            grid.centers if grid is not None else (),
+            departure_utc,
+        )
 
         routes = tuple(
             self._plan_route(index, route, checkpoints, forecasts, request.load_weight_lb)
@@ -125,7 +139,16 @@ class TripPlanner:
             )
         )
         recommendation = self._ranker.recommend([route.summary for route in routes])
-        return TripPlan(time_zone, departure_utc, routes, recommendation, options.notes)
+        heatmap = self._heatmap(grid, forecasts, departure_utc, request.load_weight_lb)
+        notes = options.notes if heatmap is not None else (*options.notes, TOO_LONG_FOR_HEATMAP)
+        return TripPlan(
+            time_zone=time_zone,
+            departure_utc=departure_utc,
+            routes=routes,
+            recommendation=recommendation,
+            heatmap=heatmap,
+            notes=notes,
+        )
 
     def _origin_time_zone(self, origin: GeoPoint) -> str:
         time_zone = self._geocoding.time_zone_at(origin)
@@ -154,12 +177,47 @@ class TripPlanner:
             )
         return departure_utc
 
-    def _forecasts(self, checkpoints: Sequence[Checkpoint]) -> dict[GeoPoint, PointForecast]:
+    def _forecasts(
+        self,
+        checkpoints: Sequence[Checkpoint],
+        cell_centers: Sequence[GeoPoint],
+        departure_utc: datetime,
+    ) -> dict[GeoPoint, PointForecast]:
+        """Weather for checkpoints and heatmap cells, in one set of requests.
+
+        The window covers every checkpoint's ETA and the slider's 48 hours after
+        departure: [departure, max(departure + 48 h, last arrival)].
+        """
         # Every route starts and ends at the same place, so those points are asked once.
-        points = tuple(dict.fromkeys(checkpoint.point for checkpoint in checkpoints))
+        points = tuple(dict.fromkeys([*(c.point for c in checkpoints), *cell_centers]))
         etas = [checkpoint.eta_utc for checkpoint in checkpoints]
-        forecasts = self._weather.hourly_forecasts(ForecastRequest(points, min(etas), max(etas)))
+        start_utc = min([departure_utc, *etas])
+        end_utc = max([departure_utc + timedelta(hours=HEATMAP_LAST_HOUR), *etas])
+        forecasts = self._weather.hourly_forecasts(ForecastRequest(points, start_utc, end_utc))
         return dict(zip(points, forecasts, strict=True))
+
+    def _heatmap(
+        self,
+        grid: CorridorGrid | None,
+        forecasts: dict[GeoPoint, PointForecast],
+        departure_utc: datetime,
+        load_weight_lb: int,
+    ) -> Heatmap | None:
+        if grid is None:
+            return None
+        moments = heatmap_moments(departure_utc)
+        # Each hour reads the forecast as a checkpoint does (the hour rule, Step 2b).
+        cells = tuple(
+            HeatmapCell(
+                center=center,
+                levels=tuple(
+                    self._risk(forecasts[center].reading_at(moment), load_weight_lb).level
+                    for moment in moments
+                ),
+            )
+            for center in grid.centers
+        )
+        return Heatmap(start_utc=departure_utc, cell_size_deg=grid.cell_size_deg, cells=cells)
 
     def _plan_route(
         self,
@@ -187,11 +245,13 @@ class TripPlanner:
         self, checkpoint: Checkpoint, forecast: PointForecast, load_weight_lb: int
     ) -> PlannedCheckpoint:
         weather = forecast.reading_at(checkpoint.eta_utc)
+        return PlannedCheckpoint(checkpoint, weather, self._risk(weather, load_weight_lb))
+
+    def _risk(self, weather: WeatherReading | None, load_weight_lb: int) -> RiskAssessment:
         # No reading scores as Unknown: every factor is missing.
-        risk = self._evaluator.evaluate(
+        return self._evaluator.evaluate(
             weather if weather is not None else NO_WEATHER, load_weight_lb
         )
-        return PlannedCheckpoint(checkpoint, weather, risk)
 
 
 def _check_places_differ(origin: GeoPoint, destination: GeoPoint) -> None:

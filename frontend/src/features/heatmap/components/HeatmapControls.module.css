@@ -1,0 +1,23 @@
+/* PLACEHOLDER STYLE: the owner designs the final UI. Layout only. */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.heading,
+.time {
+  margin: 0;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+/* The whole panel's width, so each hour gets as much room as it can. */
+.slider {
+  width: 100%;
+}

@@ -5,6 +5,7 @@ import pytest
 from apps.trips.domain.entities import GeoPoint
 from apps.trips.domain.geo import (
     distance_miles,
+    distance_to_segment_miles,
     interpolate,
     point_beside_midpoint,
     share_near,
@@ -87,3 +88,28 @@ def test_simplify_leaves_short_lines_alone() -> None:
     two_points = [CHICAGO, DENVER]
 
     assert simplify(two_points, tolerance_miles=100) == (CHICAGO, DENVER)
+
+
+def test_distance_to_segment_from_beside_it() -> None:
+    start, end = GeoPoint(40.0, -101.0), GeoPoint(40.0, -99.0)
+    north = GeoPoint(40.0 + 25 / 69.09, -100.0)  # 25 miles north of the middle
+
+    assert distance_to_segment_miles(north, start, end) == pytest.approx(25, rel=0.01)
+    assert distance_to_segment_miles(GeoPoint(40.0, -100.0), start, end) == pytest.approx(0)
+
+
+def test_distance_to_segment_past_its_end_is_the_distance_to_the_end() -> None:
+    start, end = GeoPoint(40.0, -101.0), GeoPoint(40.0, -100.0)
+    past = GeoPoint(40.2, -99.8)
+
+    assert distance_to_segment_miles(past, start, end) == pytest.approx(
+        distance_miles(past, end), rel=0.01
+    )
+
+
+def test_distance_to_a_zero_length_segment_is_the_distance_to_its_point() -> None:
+    point = GeoPoint(CHICAGO.lat + 0.2, CHICAGO.lng + 0.2)  # about 18 miles away
+
+    assert distance_to_segment_miles(point, CHICAGO, CHICAGO) == pytest.approx(
+        distance_miles(point, CHICAGO), rel=0.01
+    )

@@ -1,4 +1,5 @@
-"""Trips endpoints. Each view validates, calls one service and serializes."""
+"""Trips endpoints, and the health check. Each view validates, calls one service and
+serializes."""
 
 from rest_framework.request import Request
 from rest_framework.response import Response
@@ -33,3 +34,15 @@ class GeocodeView(APIView):
         query.is_valid(raise_exception=True)
         places = build_geocoder().suggest(query.validated_data["q"], SUGGESTION_LIMIT)
         return Response({"places": PlaceSerializer(places, many=True).data})
+
+
+class HealthView(APIView):
+    """GET /api/health: answers as soon as the server runs, and calls no provider.
+
+    The front end calls it when the page opens. Render's free server sleeps after 15
+    minutes without requests and takes about a minute to wake, so it wakes while the
+    driver types.
+    """
+
+    def get(self, request: Request) -> Response:
+        return Response({"status": "ok"})
