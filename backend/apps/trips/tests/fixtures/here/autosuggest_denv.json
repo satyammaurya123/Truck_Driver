@@ -1,0 +1,189 @@
+{
+  "items": [
+    {
+      "title": "Denver, CO, United States",
+      "id": "here:cm:namedplace:21017178",
+      "resultType": "locality",
+      "localityType": "city",
+      "address": {
+        "label": "Denver, CO, United States"
+      },
+      "position": {
+        "lat": 39.74001,
+        "lng": -104.99202
+      },
+      "distance": 547914,
+      "mapView": {
+        "west": -105.18897,
+        "south": 39.61437,
+        "east": -104.59975,
+        "north": 39.97997
+      },
+      "timeZone": {
+        "name": "America/Denver",
+        "utcOffset": "-07:00"
+      },
+      "highlights": {
+        "title": [
+          {
+            "start": 0,
+            "end": 4
+          }
+        ],
+        "address": {
+          "label": [
+            {
+              "start": 0,
+              "end": 4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Denver Int'l Airport",
+      "id": "here:pds:place:840jx7ps-aaaec61cc30607e14e1663c05aa480b0",
+      "resultType": "place",
+      "address": {
+        "label": "Denver Int'l Airport, 8500 Pena Blvd, Denver, CO 80249-6205, United States"
+      },
+      "position": {
+        "lat": 39.85352,
+        "lng": -104.67377
+      },
+      "access": [
+        {
+          "lat": 39.8495,
+          "lng": -104.67491
+        }
+      ],
+      "distance": 520226,
+      "categories": [
+        {
+          "id": "400-4000-4581",
+          "name": "Airport",
+          "primary": true
+        }
+      ],
+      "references": [
+        {
+          "supplier": {
+            "id": "core"
+          },
+          "id": "17174084"
+        }
+      ],
+      "timeZone": {
+        "name": "America/Denver",
+        "utcOffset": "-07:00"
+      },
+      "highlights": {
+        "title": [
+          {
+            "start": 0,
+            "end": 4
+          }
+        ],
+        "address": {
+          "label": [
+            {
+              "start": 0,
+              "end": 4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "title": "Denver Art Museum",
+      "id": "here:pds:place:8409xj64-7c7885020b4a4090884f9f16e8db542f",
+      "resultType": "place",
+      "address": {
+        "label": "Denver Art Museum, 100 W 13th Ave, Denver, CO 80204, United States"
+      },
+      "position": {
+        "lat": 39.73719,
+        "lng": -104.98935
+      },
+      "access": [
+        {
+          "lat": 39.73684,
+          "lng": -104.98935
+        }
+      ],
+      "distance": 547703,
+      "categories": [
+        {
+          "id": "300-3100-0029",
+          "name": "Art Museum",
+          "primary": true
+        },
+        {
+          "id": "300-3000-0023",
+          "name": "Tourist Attraction"
+        },
+        {
+          "id": "300-3000-0024",
+          "name": "Gallery"
+        },
+        {
+          "id": "300-3100-0000",
+          "name": "Museum"
+        }
+      ],
+      "references": [
+        {
+          "supplier": {
+            "id": "core"
+          },
+          "id": "34508990"
+        },
+        {
+          "supplier": {
+            "id": "core"
+          },
+          "id": "34508991"
+        },
+        {
+          "supplier": {
+            "id": "tripadvisor"
+          },
+          "id": "128694"
+        },
+        {
+          "supplier": {
+            "id": "tripadvisor"
+          },
+          "id": "27085577"
+        },
+        {
+          "supplier": {
+            "id": "tripadvisor"
+          },
+          "id": "33391740"
+        }
+      ],
+      "timeZone": {
+        "name": "America/Denver",
+        "utcOffset": "-07:00"
+      },
+      "highlights": {
+        "title": [
+          {
+            "start": 0,
+            "end": 4
+          }
+        ],
+        "address": {
+          "label": [
+            {
+              "start": 0,
+              "end": 4
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "queryTerms": []
+}
